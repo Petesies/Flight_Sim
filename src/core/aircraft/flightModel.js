@@ -69,6 +69,7 @@ export class FlightModel {
       stallWarning: false, stalled: false, overspeed: false, overstress: false,
       crashed: false, crashReason: '',
       wind: v3(),
+      forces: { lift: 0, drag: 0, side: 0, thrust: 0, CL: 0, CD: 0 }, // aerodynamic forces (N) and coefficients, for instruments/tests
       events: [], // transient events since last read: 'touchdown', 'crash', ... (consumers clear)
     };
   }
@@ -208,12 +209,17 @@ export class FlightModel {
       const L = qbar * W.S * CL, D = qbar * W.S * CD, Y = qbar * W.S * CY;
       Fa.addScaled(vhat, -D).addScaled(liftDir, L);
       Fa.y += Y;
+      s.forces.lift = L; s.forces.drag = D; s.forces.side = Y;
+    } else {
+      s.forces.lift = s.forces.drag = s.forces.side = 0;
     }
+    s.forces.CL = CL; s.forces.CD = CD;
     const Ma = new Vec3(qbar * W.S * W.b * Cl, qbar * W.S * W.c * Cm, qbar * W.S * W.b * Cn);
 
     // ---- Engine ------------------------------------------------------------------------
     const thrust = this._engine(s, atm, V, dt);
     Fa.x += thrust;
+    s.forces.thrust = thrust;
 
     // ---- Assemble world-frame forces --------------------------------------------------
     const Fworld = q.rotate(fromAero(Fa));
@@ -269,7 +275,11 @@ export class FlightModel {
         ? Math.min(e.idleRpm + (e.maxRpm - e.idleRpm) * thr + V * 5, e.maxRpm * 1.05)
         : Math.min(V * 14, e.maxRpm * 0.6);
       st.rpm += (target - st.rpm) * Math.min(1, dt / e.rpmTimeConstant);
-      if (!st.running) { st.thrust = -0.02 * this.def.mass * G * Math.min(1, V / 40); st.power = 0; return st.thrust; }
+      if (!st.running) {
+        st.thrust = -0.011 * this.def.mass * G * Math.min(1, V / 40); // windmilling propeller drag
+        st.power = 0;
+        return st.thrust;
+      }
       const P = thr * e.maxPower * atm.sigma;
       st.power = P / e.maxPower;
       st.thrust = Math.min(e.staticThrust * thr * atm.sigma, (e.propEfficiency * P) / Math.max(V, 1));

@@ -172,7 +172,11 @@ export function createWorld(seed = 1) {
 
   /** Final terrain height including airport plateaus. */
   function heightAt(x, z) {
-    let h = baseHeight(x, z);
+    return applyAirports(x, z, baseHeight(x, z));
+  }
+
+  /** Blend a natural height `h` at (x, z) into any airport plateau there. */
+  function applyAirports(x, z, h) {
     const ap = airportAt(x, z);
     if (ap) {
       const [u, v] = runwayLocal(ap, x, z);
@@ -274,7 +278,7 @@ export function createWorld(seed = 1) {
 
   return {
     seed,
-    baseHeight, sampleBase, riverAt, heightAt, normalAt, moistureAt, biomeAt, surfaceAt,
+    baseHeight, sampleBase, riverAt, heightAt, applyAirports, normalAt, moistureAt, biomeAt, surfaceAt,
     onRunway, inAirportZone, airportInCell, airportAt, airportsNear, nearestAirport, runwayStart,
     runwayLocal,
     homeAirport: () => airportInCell(0, 0),
