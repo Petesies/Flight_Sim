@@ -59,7 +59,11 @@ export class Simulation {
     this.input.gearDown = true;
     const rwy = this.world.runwayStart(ap, 0);
     if (start === 'runway') {
-      this.fm.reset({ x: rwy.x, z: rwy.z, heading: rwy.heading, onGround: true, throttle: 0 });
+      // Take-off trim, as a real pilot sets it: trimmed for 1.25 x Vr, so after a short pull at
+      // rotation speed the aircraft climbs out hands-off rather than settling back onto the runway.
+      const takeoffTrim = solveTrim(def, def.vSpeeds.rotate * 1.25, ap.elevation, 0, true).trim;
+      this.fm.reset({ x: rwy.x, z: rwy.z, heading: rwy.heading, onGround: true, throttle: 0, trim: takeoffTrim });
+      this.input.trim = takeoffTrim;
     } else {
       const approach = start === 'approach';
       const speed = approach ? def.vSpeeds.approach : def.spawnAir.speed;

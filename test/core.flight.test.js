@@ -108,6 +108,28 @@ for (const aircraft of ['skylark', 'swift']) {
   });
 }
 
+for (const aircraft of ['skylark', 'swift']) {
+  test(`${aircraft}: runway start is trimmed for take-off; after rotation it climbs out hands-off`, () => {
+    // Pilot: full power, hold about 9° nose-up from Vr until 2 s after lift-off, then let go.
+    const sim = new Simulation({ aircraft, start: 'runway' });
+    let rot = null, air = null, minAgl = Infinity, minIas = Infinity;
+    for (let i = 0; i < HZ * 75; i++) {
+      const s = sim.state;
+      s.events.length = 0;
+      if (rot === null && s.ias > sim.def.vSpeeds.rotate) rot = i;
+      if (rot !== null && air === null && !s.onGround && s.agl > 3) air = i;
+      const holding = rot !== null && (air === null || i - air < HZ * 2);
+      const pitch = holding ? Math.max(-1, Math.min(1, (9 - s.pitch) * 0.12 - s.omega.y * 0.5)) : 0;
+      sim.run(1, { throttle: 1, pitch });
+      if (air !== null && i - air > HZ * 3) { minAgl = Math.min(minAgl, s.agl); minIas = Math.min(minIas, s.ias); }
+    }
+    assert.equal(sim.state.crashed, false, sim.state.crashReason);
+    assert.ok(air !== null && (air - rot) / HZ < 8, 'lifts off within 8 s of rotation');
+    assert.ok(minAgl > 5, `stays airborne hands-off (min agl ${minAgl.toFixed(1)} m)`);
+    assert.ok(minIas > sim.def.vSpeeds.stall * 1.1, `never near the stall hands-off (min ${(minIas * 1.944).toFixed(0)} kt)`);
+  });
+}
+
 test('dropping the tail hard onto the runway is still a crash', () => {
   const sim = new Simulation({ aircraft: 'skylark', start: 'air' });
   const s = sim.state;

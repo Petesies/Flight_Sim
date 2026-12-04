@@ -19,6 +19,8 @@ import { Menu, TIMES, CLOUDS, WINDS, VIEW_DISTANCES } from './ui/menu.js';
 import { MapView } from './ui/map.js';
 import { createAudio } from './audio/audio.js';
 
+// Cockpit panel backlighting comes on when the sun is lower than this (degrees), i.e. from dusk.
+const PANEL_LIGHTS_BELOW_DEG = 6;
 const TIME_LABEL = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
 class App {
@@ -116,7 +118,7 @@ class App {
       const mod = await import('./cockpit/cockpit.js');
       this.cockpit = mod.createCockpit(def);
       this.model.root.add(this.cockpit.group);
-      this.cockpit.setNight?.(this.sky.elevation < 2);
+      this.cockpit.setNight?.(this.sky.elevation < PANEL_LIGHTS_BELOW_DEG);
     } catch (err) {
       console.warn('Cockpit module unavailable; flying without a cockpit interior.', err);
     }
@@ -190,7 +192,7 @@ class App {
     i.on('time', (d) => {
       this.sky.setTime(this.sky.hours + d);
       this.places.setNight(this.sky.isNight);
-      this.cockpit?.setNight?.(this.sky.elevation < 2);
+      this.cockpit?.setNight?.(this.sky.elevation < PANEL_LIGHTS_BELOW_DEG);
       this.toast.show(`Time ${TIME_LABEL(this.sky.hours)}`);
     });
     i.on('flaps', () => {
