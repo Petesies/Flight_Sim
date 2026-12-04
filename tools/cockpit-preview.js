@@ -6,7 +6,8 @@
 //
 // URL options: aircraft=skylark|swift, t=<seconds> (freeze at that sim time), night=1,
 // tilt=<deg> (camera pitch down, default 12), fov=<deg> (vertical, default 70),
-// ui=0 (hide the overlay, for screenshots).
+// ui=0 (hide the overlay, for screenshots), exterior=1 (also load the app's exterior aircraft model in
+// cockpit view, to check how the interior and exterior fit together).
 //
 // For automated checks, window.__cockpitPreview exposes: ready, setAircraft(id), setTime(t),
 // setOverride(partialState), renderOnce(), probe(name) -> world position, stats().
@@ -14,6 +15,7 @@ import * as THREE from 'three';
 import { AIRCRAFT } from '/src/core/aircraft/aircraft.js';
 import { KT_TO_MS, FT_TO_M, G } from '/src/core/units.js';
 import { createCockpit } from '/src/cockpit/cockpit.js';
+import { createAircraftModel } from '/src/render/aircraftModel.js';
 
 const params = new URLSearchParams(location.search);
 const DEG = Math.PI / 180;
@@ -121,7 +123,8 @@ function applyOverride(target, o) {
 }
 
 // ---- App state ---------------------------------------------------------------------------------
-let def, state, cockpit;
+let def, state, cockpit, exterior = null;
+const showExterior = params.get('exterior') === '1';
 let simTime = params.has('t') ? Number(params.get('t')) : 0;
 let frozen = params.has('t');
 let night = params.get('night') === '1';
@@ -136,10 +139,16 @@ function setAircraft(id) {
   timings.length = 0;
   warmup = WARMUP_FRAMES;
   if (cockpit) cockpit.dispose();
+  if (exterior) { aircraftRoot.remove(exterior.root); exterior = null; }
   def = AIRCRAFT[id] ?? AIRCRAFT.skylark;
   state = makeState(def);
   cockpit = createCockpit(def);
   aircraftRoot.add(cockpit.group);
+  if (showExterior) {
+    exterior = createAircraftModel(def);
+    aircraftRoot.add(exterior.root);
+    exterior.setCockpitView(true);
+  }
   cockpit.setNight(night);
   camera.position.fromArray(def.cockpit.eye);
   for (const b of document.querySelectorAll('[id^="ac-"]')) b.classList.toggle('on', b.id === `ac-${def.id}`);
@@ -152,6 +161,7 @@ function step(dt) {
   if (override) applyOverride(state, override);
   const t0 = performance.now();
   cockpit.update(state, dt);
+  if (exterior) exterior.update(state, dt);
   const ms = performance.now() - t0;
   if (warmup > 0) warmup--;
   else { timings.push(ms); if (timings.length > 240) timings.shift(); }

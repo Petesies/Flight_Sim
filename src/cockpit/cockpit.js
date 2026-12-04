@@ -23,9 +23,10 @@ const BACKLIGHT = new THREE.Color(1.0, 0.82, 0.62); // warm panel lighting
 
 /** Shared materials and helpers used by the cabin and instrument builders. */
 function createKit() {
-  const materials = [];
-  const faceMaterials = [];
-  const track = (m) => { materials.push(m); return m; };
+  const faceMaterials = []; // dial faces, for night backlighting
+  // Every material ends up on a mesh in the group, and dispose() frees them by walking the graph.
+  // track() marks the call sites that create one-off materials; it returns its argument unchanged.
+  const track = (m) => m;
   const staticMaterial = track(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   const needleMaterial = track(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x000000 }));
   const kit = {
