@@ -10,7 +10,8 @@ const ui = {
   power: $('power'), powerOut: $('powerOut'), tas: $('tas'), tasOut: $('tasOut'), gs: $('gs'), gsOut: $('gsOut'),
   onGround: $('onGround'), surface: $('surface'), stall: $('stall'),
   flapsMoving: $('flapsMoving'), gearMoving: $('gearMoving'),
-  sink: $('sink'), sinkOut: $('sinkOut'), crashSpeed: $('crashSpeed'), crashSpeedOut: $('crashSpeedOut'), touchdown: $('touchdown'), crash: $('crash'), reset: $('reset'),
+  sink: $('sink'), sinkOut: $('sinkOut'), crashSpeed: $('crashSpeed'), crashSpeedOut: $('crashSpeedOut'),
+  scrapeSpeed: $('scrapeSpeed'), scrapeSpeedOut: $('scrapeSpeedOut'), scrape: $('scrape'), splash: $('splash'), touchdown: $('touchdown'), crash: $('crash'), reset: $('reset'),
   paused: $('paused'), volume: $('volume'), volumeOut: $('volumeOut'),
 };
 
@@ -61,6 +62,7 @@ function readControls() {
   ui.gsOut.textContent = `${state.groundSpeed}`;
   ui.sinkOut.textContent = Number(ui.sink.value).toFixed(1);
   ui.crashSpeedOut.textContent = `${ui.crashSpeed.value}`;
+  ui.scrapeSpeedOut.textContent = Number(ui.scrapeSpeed.value).toFixed(1);
   ui.volumeOut.textContent = Number(ui.volume.value).toFixed(2);
 }
 
@@ -95,6 +97,14 @@ ui.touchdown.addEventListener('click', () => {
 ui.crash.addEventListener('click', () => {
   crashed = true;
   audio.onEvent({ type: 'crash', reason: 'Preview crash', speed: Number(ui.crashSpeed.value) });
+  setStatus();
+});
+ui.scrape.addEventListener('click', () => {
+  audio.onEvent({ type: 'scrape', part: 'tail', speed: Number(ui.scrapeSpeed.value) });
+});
+ui.splash.addEventListener('click', () => {
+  crashed = true;
+  audio.onEvent({ type: 'crash', reason: 'Ditched in the water', speed: Number(ui.crashSpeed.value) });
   setStatus();
 });
 ui.reset.addEventListener('click', () => { crashed = false; setStatus(); });

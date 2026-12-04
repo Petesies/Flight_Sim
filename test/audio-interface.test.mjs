@@ -107,13 +107,31 @@ for (const def of [AIRCRAFT.skylark, AIRCRAFT.swift]) {
     a.start();
     const ctx = instances[0];
     const persistent = ctx.created;
-    // Three wheels touching down in the same frame, then a crash.
+    // Three wheels touching down and the tail scraping twice in the same frame, then a crash, then
+    // an overlapping second crash (splash). Nothing ends in between (the fake fires onended later).
     for (const wheel of ['left main', 'right main', 'nose']) a.onEvent({ type: 'touchdown', wheel, sinkRate: 3 });
-    a.onEvent({ type: 'crash', reason: 'Gear collapsed' });
+    a.onEvent({ type: 'scrape', part: 'tail', speed: 4 });
+    a.onEvent({ type: 'scrape', part: 'tail', speed: 4 });
+    a.onEvent({ type: 'crash', reason: 'Gear collapsed', speed: 20 });
+    a.onEvent({ type: 'crash', reason: 'Ditched in the water', speed: 20 });
     const total = ctx.created;
     console.log(`# ${def.id}: persistent nodes ${persistent}, worst case with one-shots ${total}`);
     assert.ok(persistent <= 30, `persistent ${persistent}`);
     assert.ok(total <= 40, `total ${total}`);
+    a.dispose();
+  });
+
+  test(`${def.id}: scrape before touchdowns still leaves room for the crash`, () => {
+    const a = createAudio(def);
+    a.start();
+    const ctx = instances[0];
+    const persistent = ctx.created;
+    a.onEvent({ type: 'scrape', part: 'tail', speed: 2 });
+    for (const wheel of ['left main', 'right main', 'nose']) a.onEvent({ type: 'touchdown', wheel, sinkRate: 2 });
+    const beforeCrash = ctx.created;
+    a.onEvent({ type: 'crash', reason: 'The tail struck the ground hard', speed: 10 });
+    assert.equal(ctx.created - beforeCrash, 3, 'the crash burst always plays');
+    assert.ok(ctx.created <= 40, `total ${ctx.created} (persistent ${persistent})`);
     a.dispose();
   });
 
@@ -137,6 +155,19 @@ test('crash events with any speed value never throw (B-0003a)', () => {
     const a = createAudio(AIRCRAFT.skylark);
     a.start();
     a.onEvent({ type: 'crash', reason: 'test', speed });
+    a.dispose();
+  }
+});
+
+test('scrape and splash events with odd values never throw (B-0003b)', () => {
+  for (const speed of [undefined, null, NaN, -5, 0, 2, 5, 1e9, Infinity, -Infinity, 'fast']) {
+    const a = createAudio(AIRCRAFT.swift);
+    a.start();
+    a.onEvent({ type: 'scrape', part: 'tail', speed });
+    a.onEvent({ type: 'scrape' });
+    a.onEvent({ type: 'crash', reason: 'Ditched in the water', speed });
+    a.onEvent({ type: 'crash', reason: undefined, speed });
+    a.onEvent({ type: 'unknown-event', speed });
     a.dispose();
   }
 });

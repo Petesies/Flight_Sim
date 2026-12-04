@@ -75,8 +75,11 @@ async function previewPage(top) { await top.test('preview page loads, plays ever
     await check('#stall'); await check('#flapsMoving'); await check('#gearMoving'); await pause(200);
     await select('#view', 'cockpit'); await pause(200);
     await page.click('#touchdown'); await pause(200);
+    await page.click('#scrape'); await pause(300);
     await check('#paused'); await pause(200); await check('#paused');
     await page.click('#crash'); await pause(400);
+    await page.click('#reset'); await pause(200);
+    await page.click('#splash'); await pause(400);
     await page.click('#reset');
     await check('#onGround'); await check('#stall'); await check('#flapsMoving'); await check('#gearMoving');
     await select('#view', 'external');
@@ -179,6 +182,23 @@ async function offlineRenders(top) { await top.test('offline renders', async (t)
     assert.ok(at(60).level > at(5).level * 2, `60 m/s clearly louder than 5 m/s: ${JSON.stringify(c)}`);
     assert.ok(at(60).length > at(5).length * 2, `60 m/s clearly longer than 5 m/s: ${JSON.stringify(c)}`);
   });
+
+  await t.test('tail scrape: audible, short, louder when harder (B-0003b)', () => {
+    const s = results.scrape;
+    for (const x of s) {
+      assert.ok(x.level > 5e-3, `audible ${JSON.stringify(x)}`);
+      assert.ok(x.length <= 0.8, `short ${JSON.stringify(x)}`);
+    }
+    for (let i = 1; i < s.length; i++) assert.ok(s[i].level > s[i - 1].level, `louder with speed ${JSON.stringify(s)}`);
+  });
+
+  await t.test('water splash is spectrally duller than the impact burst at the same speed (B-0003b)', () => {
+    for (const x of results.splash) {
+      assert.ok(x.splashCentroid < x.impactCentroid * 0.5, `centroid ${JSON.stringify(x)}`);
+      assert.ok(x.splashHf < x.impactHf * 0.05, `high-frequency energy ${JSON.stringify(x)}`);
+      assert.ok(x.splashLevel > 1e-2, `the splash is still clearly audible ${JSON.stringify(x)}`);
+    }
+  });
 }); }
 
 // Runs inside the page. Everything it needs is imported from the served modules.
@@ -240,6 +260,20 @@ async function renderAll() {
     let num = 0, den = 0;
     for (let f = 40; f <= 4000; f += 20) { const pw = power(d, f, t0, t1); num += f * pw; den += pw; }
     return num / den;
+  };
+  const centroidWide = (d, t0, t1) => {
+    let num = 0, den = 0;
+    for (let f = 40; f <= 10000; f += 40) { const pw = power(d, f, t0, t1); num += f * pw; den += pw; }
+    return num / den;
+  };
+  /** Seconds from t0 until the 20 ms envelope last exceeds -40 dB of its loudest window. */
+  const soundLength = (d, t0, t1) => {
+    const win = 0.02, env = [];
+    for (let t = t0; t + win <= t1; t += win) env.push([t, rms(d, t, t + win)]);
+    const loudest = Math.max(...env.map((e) => e[1]));
+    let lastAbove = t0;
+    for (const [t, r] of env) if (r > loudest * 0.01) lastAbove = t + win;
+    return lastAbove - t0;
   };
   const envelope = (d, t0, t1, win = 0.02) => {
     let mn = Infinity, mx = 0;
@@ -358,6 +392,29 @@ async function renderAll() {
     out.crashSpeed.push({ speed, level: r6(rms(d, 0.2, 0.5)), peak: r6(peakOf(d, 0.2, 4)), length: r6(lastAbove - 0.2) });
   }
 
+  // B-0003b: tail scrape alone at several skid sink speeds, scrape at 0.2 s.
+  out.scrape = [];
+  for (const speed of [0.5, 1.5, 4]) {
+    const d = await render(`scrape ${speed} m/s`, SKY, 1.5, [[0, {}], [0.2, null, 'external', (g, when) => g.scrape(M.scrapeParams(speed), when)]]);
+    const len = soundLength(d, 0.2, 1.5);
+    out.scrape.push({ speed, level: r6(rms(d, 0.2, 0.2 + Math.max(len, 0.05))), length: r6(len), peak: r6(peakOf(d, 0.2, 1.5)) });
+  }
+
+  // B-0003b: water splash vs impact burst at the same speed, each alone, at 0.2 s. Spectra over the first 0.5 s.
+  out.splash = [];
+  for (const speed of [10, 30, 60]) {
+    const imp = await render(`impact ${speed} m/s`, SKY, 3, [[0, {}], [0.2, null, 'external', (g, when) => g.crash(M.crashParams(speed), when)]]);
+    const spl = await render(`splash ${speed} m/s`, SKY, 3, [[0, {}], [0.2, null, 'external',
+      (g, when) => g.crash(M.crashSoundParams({ type: 'crash', reason: 'Ditched in the water', speed }), when)]]);
+    out.splash.push({
+      speed,
+      impactCentroid: r6(centroidWide(imp, 0.2, 0.7)), splashCentroid: r6(centroidWide(spl, 0.2, 0.7)),
+      impactHf: hfEnergy(imp, 0.2, 0.7), splashHf: hfEnergy(spl, 0.2, 0.7),
+      impactLevel: r6(rms(imp, 0.2, 0.7)), splashLevel: r6(rms(spl, 0.2, 0.7)),
+      impactLength: r6(soundLength(imp, 0.2, 3)), splashLength: r6(soundLength(spl, 0.2, 3)),
+    });
+  }
+
   // Pause at 1.0 s, unpause at 2.5 s.
   {
     const st = { tas: 50, engine: { running: true, rpm: 2400, power: 0.8 } };
@@ -379,8 +436,17 @@ async function renderAll() {
     for (const def of [SKY, SWIFT]) {
       await render(`stress ${def.id}`, def, 3, [
         [0, loud(def)],
-        [1.0, null, 'external', (g, when) => { for (let i = 0; i < 3; i++) g.touchdown(M.touchdownParams(5), when); }],
+        [1.0, null, 'external', (g, when) => {
+          g.scrape(M.scrapeParams(5), when);
+          for (let i = 0; i < 3; i++) g.touchdown(M.touchdownParams(5), when);
+        }],
         [2.0, null, 'external', (g, when) => g.crash(M.crashParams(100), when)], // the loudest crash
+      ]);
+      await render(`stress splash ${def.id}`, def, 3, [
+        [0, loud(def)],
+        [1.0, null, 'external', (g, when) => g.scrape(M.scrapeParams(5), when)],
+        [1.0, { ...loud(def), crashed: true }, 'external',
+          (g, when) => g.crash(M.crashSoundParams({ type: 'crash', reason: 'Ditched in the water', speed: 100 }), when)],
       ]);
     }
   }
