@@ -87,6 +87,38 @@ test('skylark: takes off within 600 m at full throttle', () => {
   assert.ok(liftoff !== null && liftoff < 600, `lift-off distance ${liftoff}`);
 });
 
+for (const aircraft of ['skylark', 'swift']) {
+  test(`${aircraft}: over-rotating on take-off scrapes the tail but does not crash`, () => {
+    // A heavy-handed keyboard pilot: full back stick at rotation speed, held for 3 s.
+    const sim = new Simulation({ aircraft, start: 'runway' });
+    let rotateAt = null;
+    const events = [];
+    // Then hold about 10° nose-up, and stop 8 s after rotation (the hold is only a rough P-controller).
+    for (let i = 0; i < HZ * 60 && !(rotateAt !== null && i - rotateAt > HZ * 8); i++) {
+      const s = sim.state;
+      events.push(...s.events.splice(0));
+      if (rotateAt === null && s.ias > sim.def.vSpeeds.rotate) rotateAt = i;
+      const pulling = rotateAt !== null && i - rotateAt < HZ * 3;
+      const hold = Math.max(-1, Math.min(1, (10 - s.pitch) * 0.06 - s.omega.y * 0.3));
+      sim.run(1, { throttle: 1, gearDown: true, pitch: pulling ? 1 : rotateAt !== null ? hold : 0 });
+    }
+    assert.equal(sim.state.crashed, false, sim.state.crashReason);
+    assert.ok(events.some((e) => e.type === 'scrape' && e.part === 'tail'), 'tail scrape event');
+    assert.ok(!sim.state.onGround && sim.state.agl > 2, `airborne after the scrape (agl ${sim.state.agl})`);
+  });
+}
+
+test('dropping the tail hard onto the runway is still a crash', () => {
+  const sim = new Simulation({ aircraft: 'skylark', start: 'air' });
+  const s = sim.state;
+  const h = sim.world.heightAt(s.position.x, s.position.z);
+  sim.fm.reset({ x: s.position.x, y: h + 3, z: s.position.z, heading: 0, pitch: 16, speed: 25 });
+  sim.fm.state.velocity.y = -6;
+  sim.run(HZ * 3, { throttle: 0 });
+  assert.equal(sim.state.crashed, true);
+  assert.match(sim.state.crashReason, /tail|gear/i);
+});
+
 test('flying into the ground is a crash with a reason', () => {
   // Hold a 25-degree dive with a simple pitch controller until impact.
   const sim = new Simulation({ aircraft: 'skylark', start: 'air' });

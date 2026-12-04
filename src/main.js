@@ -272,6 +272,7 @@ class App {
           const fpm = Math.round(e.sinkRate * 196.85 / 10) * 10;
           this.toast.show(`Touchdown ${fpm} ft/min ${fpm < 200 ? '· butter!' : fpm < 400 ? '· nice' : fpm < 600 ? '· firm' : '· ouch'}`, 2200);
         }
+        if (e.type === 'scrape') this.toast.show(`${e.part === 'tail' ? 'Tail strike' : 'Scraped the ' + e.part}! Ease the back pressure`, 2200);
         if (e.type === 'crash') this.overlays.showCrash(state, () => this.restart(), () => this.openMenu());
       }
     }

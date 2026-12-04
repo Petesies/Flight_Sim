@@ -50,4 +50,4 @@ Units are SI. Convert to aviation units at the display edge with `src/core/units
 | `wind` | Vec3, m/s | Wind at the aircraft |
 | `forces` | object | `{ lift, drag, side, thrust }` in N, and `{ CL, CD }` coefficients, from the last step |
 | `crashSpeed` | m/s | Speed at the moment of the crash |
-| `events` | array | Transient events (`{type:'touchdown', wheel, sinkRate}`, `{type:'crash', reason, speed}` with speed in m/s). **The app drains this once per frame and forwards each event to subscribers.** Consumers get events via their `onEvent(e)` hook, never by reading this array. |
+| `events` | array | Transient events (`{type:'touchdown', wheel, sinkRate}`, `{type:'crash', reason, speed}` with speed in m/s, `{type:'scrape', part, speed}` when a skid point such as the tail touches the ground without crashing). **The app drains this once per frame and forwards each event to subscribers.** Consumers get events via their `onEvent(e)` hook, never by reading this array. |

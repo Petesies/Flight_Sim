@@ -83,7 +83,7 @@ function buildSkylark(def) {
     // matching def.cockpit.windshield, so the nose is visible from the cockpit.
     { z: -2.45, w: 0.55, h: 0.5, y: -0.1 },
     { z: -1.9, w: 0.95, h: 0.78, y: -0.2 },
-    { z: -1.3, w: 1.12, h: 0.96, y: -0.27 },
+    { z: -1.3, w: 1.12, h: 0.84, y: -0.27 }, // top at y 0.15 = def.cockpit.windshield.bottom
     { z: -0.8, w: 1.2, h: 1.5, y: 0.12 },
     { z: 0.9, w: 1.18, h: 1.48, y: 0.12 },
     { z: 1.6, w: 0.92, h: 1.08, y: 0.16 },
@@ -93,7 +93,10 @@ function buildSkylark(def) {
   root.add(fus);
 
   // Windows (outward-facing glass, invisible from inside).
-  root.add(glassPanel([[-0.5, 0.22, -1.31], [0.5, 0.22, -1.31], [0.53, 0.87, -0.81], [-0.53, 0.87, -0.81]], glass));
+  // Windshield from the definition, so the cockpit frame (src/cockpit) and this glass agree.
+  const ws = def.cockpit.windshield;
+  root.add(glassPanel([[-0.5, ws.bottom[0], ws.bottom[1] - 0.01], [0.5, ws.bottom[0], ws.bottom[1] - 0.01],
+    [0.53, ws.top[0], ws.top[1] - 0.01], [-0.53, ws.top[0], ws.top[1] - 0.01]], glass));
   for (const sx of [-1, 1]) {
     const x = sx * 0.615;
     const pts = [[x, 0.25, -0.7], [x, 0.25, 0.75], [x, 0.78, 0.75], [x, 0.8, -0.7]];

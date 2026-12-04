@@ -11,6 +11,11 @@ import { Vec3, Quat, clamp, approach, toAero, fromAero, headingPitchRoll, DEG, R
 import { atmosphere, G } from '../units.js';
 import { createSimplex2 } from '../noise.js';
 
+// Skid contacts (tail bumpers): impact speed into the ground that counts as a crash (m/s,
+// ~1,000 ft/min; a fast rotation alone gives ~3 m/s at the tail), and sliding friction.
+const SKID_CRASH_SPEED = 5;
+const SKID_FRICTION = 0.45;
+
 export const PHYSICS_HZ = 120;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
 
@@ -112,6 +117,7 @@ export class FlightModel {
       s.engine.n1 = def.engine.idleN1 + (1 - def.engine.idleN1) * throttle;
     }
     for (const w of this.wheels) w.wasInContact = onGround;
+    for (const c of this.contacts) c.wasInContact = false;
     this._updateDerived(new Vec3(0, def.mass * G, 0), true);
     return s;
   }
@@ -235,6 +241,7 @@ export class FlightModel {
       if (crash) { this._crash(s, crash); return s; }
     } else {
       for (let i = 0; i < this.wheels.length; i++) { this.wheels[i].wasInContact = false; s.wheelsOnGround[i] = false; }
+      for (const c of this.contacts) c.wasInContact = false;
     }
 
     // ---- Integrate ---------------------------------------------------------------------
@@ -304,20 +311,39 @@ export class FlightModel {
     const torqueWorld = new Vec3();
     const r = v3(), pW = v3(), vP = v3(), tmp = v3();
 
-    // Non-wheel contact points: touching the ground is a crash.
+    // Non-wheel contact points. Touching the ground is a crash, except for skid points
+    // (tail bumpers). A skid point carries load and drags like a skid, and is fatal only on a
+    // hard impact. Over-rotating on take-off or landing scrapes the tail and the flight goes on.
+    let anyContact = false;
     for (const cp of this.contacts) {
       q.rotate(cp.p, r);
       pW.copy(pos).add(r);
       const h = world.heightAt(pW.x, pW.z);
-      if (pW.y < Math.max(h, 0)) {
-        if (h < 0 || world.surfaceAt(pW.x, pW.z).type === 'water') return 'Ditched in the water';
-        if (def.gear.retractable && s.controls.gear < 0.95 && cp.name === 'belly') return 'Belly landing: the gear was up';
-        return `The ${cp.name} struck the ground`;
+      if (pW.y >= Math.max(h, 0)) { cp.wasInContact = false; continue; }
+      if (h < 0 || world.surfaceAt(pW.x, pW.z).type === 'water') return 'Ditched in the water';
+      if (def.gear.retractable && s.controls.gear < 0.95 && cp.name === 'belly') return 'Belly landing: the gear was up';
+      if (!cp.skid) return `The ${cp.name} struck the ground`;
+      vP.crossVectors(wWorld, r).add(s.velocity);
+      const nArr = world.normalAt(pW.x, pW.z);
+      const n = new Vec3(nArr[0], nArr[1], nArr[2]);
+      const vn = vP.dot(n);
+      if (!cp.wasInContact) {
+        if (-vn > SKID_CRASH_SPEED) return `The ${cp.name} struck the ground hard`;
+        s.events.push({ type: 'scrape', part: cp.name, speed: -vn });
       }
+      cp.wasInContact = true;
+      anyContact = true;
+      const depth = (h - pW.y) * n.y;
+      const Fn = Math.max(0, gear.stiffness * depth - gear.damping * vn);
+      const F = new Vec3().copy(n).scale(Fn);
+      const vt = tmp.copy(vP).addScaled(n, -vn);
+      const vtMag = vt.length();
+      if (vtMag > 1e-6) F.addScaled(vt, (-Fn * SKID_FRICTION * Math.min(1, vtMag / 0.25)) / vtMag);
+      Fworld.add(F);
+      torqueWorld.add(new Vec3().crossVectors(r, F));
     }
 
     const gearActive = !gear.retractable || s.controls.gear > 0.95;
-    let anyContact = false;
     const brake = Math.max(s.controls.brake, s.controls.parkingBrake ? 1 : 0);
     // Nose-wheel steering fades out with speed.
     const steer = s.controls.rudder * gear.steerMax * clamp(1.2 - s.groundSpeed / 30, 0.25, 1);

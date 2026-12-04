@@ -54,7 +54,7 @@ Run `node server/serve.mjs`, then open **http://localhost:8080/**. If port 8080 
    - **Bottom row:** turn coordinator, heading, vertical speed.
    - **Also on the panel:** RPM, flaps and trim.
 3. **Shift+R** sets full power. Keep it straight with **Q / E** (rudder and nose-wheel steering).
-4. At about **55 kt**, hold **S** (or **↓**) gently to lift the nose. The aircraft flies off at about 60 kt.
+4. At about **55 kt**, hold **S** (or **↓**) until the nose lifts, then ease off. The aircraft flies off at about 60 kt. Pull too hard and you scrape the tail, which costs you speed and climb but is not a crash.
 5. Climb at about **75 kt**. Release the keys and use **]** (trim nose up) or **[** (trim nose down) until it holds its attitude hands-off.
 6. Turn with **A / D**. Bank about 20–30° and add a little back pressure.
 7. Press **M** for the map. The magenta symbols are airports, with their runway headings.
