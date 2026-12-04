@@ -373,13 +373,15 @@ export class FlightModel {
   }
 
   _crash(s, reason) {
+    const impactSpeed = s.velocity.length();
     s.crashed = true;
     s.crashReason = reason;
+    s.crashSpeed = impactSpeed;
     s.velocity.set(0, 0, 0);
     s.omega.set(0, 0, 0);
     s.engine.running = false;
     s.engine.thrust = 0;
-    s.events.push({ type: 'crash', reason });
+    s.events.push({ type: 'crash', reason, speed: impactSpeed });
   }
 
   _updateDerived(nonGravWorld, initial, atm = atmosphere(this.state.position.y), V) {

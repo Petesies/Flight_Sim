@@ -48,4 +48,6 @@ Units are SI. Convert to aviation units at the display edge with `src/core/units
 | `overspeed`, `overstress` | bool | Limits exceeded (warnings) |
 | `crashed`, `crashReason` | bool, string | Sim is frozen after a crash until reset |
 | `wind` | Vec3, m/s | Wind at the aircraft |
-| `events` | array | Transient events (`{type:'touchdown', wheel, sinkRate}`, `{type:'crash', reason}`). **The app drains this once per frame and forwards each event to subscribers.** Consumers get events via their `onEvent(e)` hook, never by reading this array. |
+| `forces` | object | `{ lift, drag, side, thrust }` in N, and `{ CL, CD }` coefficients, from the last step |
+| `crashSpeed` | m/s | Speed at the moment of the crash |
+| `events` | array | Transient events (`{type:'touchdown', wheel, sinkRate}`, `{type:'crash', reason, speed}` with speed in m/s). **The app drains this once per frame and forwards each event to subscribers.** Consumers get events via their `onEvent(e)` hook, never by reading this array. |
