@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aerie: audio preview</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.js" } }
+  </script>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; margin: 24px; max-width: 760px; background: #14181c; color: #dde3e8; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    p.note { color: #9aa7b0; margin: 0 0 16px; }
+    fieldset { border: 1px solid #33404a; border-radius: 6px; margin: 0 0 12px; padding: 8px 12px; }
+    legend { color: #9aa7b0; padding: 0 4px; }
+    label.row { display: grid; grid-template-columns: 150px 1fr 90px; align-items: center; gap: 8px; margin: 4px 0; }
+    label.check { display: inline-flex; gap: 6px; margin-right: 16px; align-items: center; }
+    output { font-variant-numeric: tabular-nums; text-align: right; }
+    button { font: inherit; padding: 6px 12px; margin: 4px 6px 4px 0; border-radius: 4px; border: 1px solid #4a5a66; background: #23303a; color: inherit; cursor: pointer; }
+    button.primary { background: #2c6e9b; border-color: #2c6e9b; }
+    select { font: inherit; background: #23303a; color: inherit; border: 1px solid #4a5a66; border-radius: 4px; padding: 2px 4px; }
+    #status { color: #9aa7b0; margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Audio preview</h1>
+  <p class="note">Drive <code>src/audio/audio.js</code> with a hand-made sim state. Click Start first: browsers only allow audio after a user gesture.</p>
+
+  <div>
+    <button id="start" class="primary">Start</button>
+    <label class="check">Aircraft
+      <select id="aircraft"><option value="skylark">Skylark (piston)</option><option value="swift">Swift (jet)</option></select>
+    </label>
+    <label class="check">View
+      <select id="view"><option value="external">external</option><option value="cockpit">cockpit</option></select>
+    </label>
+    <span id="status">stopped</span>
+  </div>
+
+  <fieldset>
+    <legend>Engine</legend>
+    <label class="check"><input type="checkbox" id="running" checked> running</label>
+    <label class="row"><span id="spoolLabel">rpm</span><input type="range" id="spool" min="0" max="1" step="0.001" value="0.3"><output id="spoolOut"></output></label>
+    <label class="row">power / thrust<input type="range" id="power" min="0" max="1" step="0.01" value="0.3"><output id="powerOut"></output></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Air and ground</legend>
+    <label class="row">tas (m/s)<input type="range" id="tas" min="0" max="250" step="1" value="50"><output id="tasOut"></output></label>
+    <label class="row">groundSpeed (m/s)<input type="range" id="gs" min="0" max="80" step="1" value="0"><output id="gsOut"></output></label>
+    <label class="check"><input type="checkbox" id="onGround"> onGround</label>
+    <label class="check">surface
+      <select id="surface"><option value="runway">runway</option><option value="grass">grass</option><option value="water">water</option></select>
+    </label>
+    <label class="check"><input type="checkbox" id="stall"> stallWarning</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Flaps and gear</legend>
+    <label class="check"><input type="checkbox" id="flapsMoving"> flaps moving</label>
+    <label class="check"><input type="checkbox" id="gearMoving"> gear in transit (Swift)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Events and master</legend>
+    <label class="row">touchdown sinkRate (m/s)<input type="range" id="sink" min="0" max="5" step="0.1" value="1.5"><output id="sinkOut"></output></label>
+    <button id="touchdown">Touchdown</button>
+    <button id="crash">Crash</button>
+    <button id="reset">Reset (un-crash)</button>
+    <label class="check"><input type="checkbox" id="paused"> paused</label>
+    <label class="row">volume<input type="range" id="volume" min="0" max="1" step="0.01" value="0.8"><output id="volumeOut"></output></label>
+  </fieldset>
+
+  <script type="module" src="/tools/audio-preview.js"></script>
+</body>
+</html>
