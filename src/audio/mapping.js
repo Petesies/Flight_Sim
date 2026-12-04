@@ -4,6 +4,9 @@
 // AudioParams. Every output is a finite number: garbage in (NaN, undefined, missing objects) maps
 // to silence, because AudioParam.setTargetAtTime throws on non-finite values.
 //
+// Levels are staged so normal flight stays below the output limiter threshold (-6 dBFS), leaving
+// headroom for the touchdown and crash one-shots.
+//
 // computeParams() writes into a caller-owned object and allocates nothing, so it is safe to call
 // every frame.
 
@@ -67,12 +70,12 @@ export function computeParams(state, def, view, out) {
     const power = clamp01(fin(eng.power));
     const f0 = firingFrequency(rpm);
     out.pistonFreq = f0;
-    out.pistonGain = running ? 0.14 + 0.4 * power : 0;
+    out.pistonGain = running ? 0.05 + 0.15 * power : 0;
     out.pistonCutoff = 250 + 6 * f0 + 2500 * power;
-    out.roughGain = running ? 0.05 + 0.12 * power : 0;
+    out.roughGain = running ? 0.02 + 0.04 * power : 0;
     out.roughFreq = 60 + 3 * f0;
     // Windmilling propeller: a soft whir that follows rpm (2 blades, upper harmonics).
-    out.whirGain = running ? 0 : 0.18 * clamp01(rpm / 1200);
+    out.whirGain = running ? 0 : 0.1 * clamp01(rpm / 1200);
     out.whirFreq = 150 + 0.25 * rpm;
   } else {
     out.pistonFreq = 0; out.pistonGain = 0; out.roughGain = 0; out.whirGain = 0;
@@ -84,8 +87,8 @@ export function computeParams(state, def, view, out) {
     const thrustFrac = clamp01(fin(eng.thrust) / def.engine.maxThrust);
     // The whine follows the spool, so it fades down naturally after shutdown.
     out.whineFreq = 600 + 4400 * n1;
-    out.whineGain = crashed ? 0 : 0.08 * n1 * n1;
-    out.roarGain = crashed ? 0 : 0.5 * thrustFrac;
+    out.whineGain = crashed ? 0 : 0.05 * n1 * n1;
+    out.roarGain = crashed ? 0 : 0.3 * thrustFrac;
     out.roarCutoff = 250 + 3000 * thrustFrac;
   } else {
     out.whineGain = 0; out.roarGain = 0;
@@ -95,21 +98,21 @@ export function computeParams(state, def, view, out) {
   const tas = Math.max(0, fin(s.tas));
   const vRef = def.limits.vne;
   const w = clamp01(tas / vRef);
-  const windGain = Math.min(1, 0.6 * w * w + 0.25 * w);
+  const windGain = 0.18 * w * w + 0.07 * w; // at most 0.25 (noise has a high peak-to-RMS ratio)
   out.windGain = cockpit ? windGain * COCKPIT_WIND_FACTOR : windGain;
   out.windCutoff = 300 + 7000 * w;
 
   // ---- Stall warning ---------------------------------------------------------------------
-  out.stallGain = s.stallWarning && !crashed ? 0.22 : 0;
+  out.stallGain = s.stallWarning && !crashed ? 0.15 : 0;
 
   // ---- Ground roll -----------------------------------------------------------------------
   const gs = Math.max(0, fin(s.groundSpeed));
   const rolling = !!s.onGround && s.surface !== 'water';
   const roll = rolling ? clamp01(gs / 40) : 0;
   const grass = s.surface === 'grass';
-  out.runwayGain = 0.45 * roll;
+  out.runwayGain = 0.3 * roll;
   out.runwayCutoff = (grass ? 140 : 80) + 6 * Math.min(gs, 60);
-  out.grassGain = grass ? 0.3 * roll : 0;
+  out.grassGain = grass ? 0.2 * roll : 0;
   out.grassFreq = 300 + 15 * Math.min(gs, 60);
 
   // ---- Flap / gear motor -----------------------------------------------------------------
@@ -120,7 +123,7 @@ export function computeParams(state, def, view, out) {
     const want = ctl.gearDown ? 1 : 0;
     gearMoving = Math.abs(ctl.gear - want) > 1e-3;
   }
-  out.motorGain = (flapsMoving || gearMoving) && !crashed ? 0.06 : 0;
+  out.motorGain = (flapsMoving || gearMoving) && !crashed ? 0.04 : 0;
   out.motorFreq = gearMoving ? 95 : 140;
 
   return out;
@@ -141,5 +144,5 @@ export function touchdownParams(sinkRate) {
 
 /** One-shot crash noise burst. */
 export function crashParams() {
-  return { gain: 0.8, duration: 1.2, cutoff: 2500 };
+  return { gain: 1, duration: 1.2, cutoff: 5000 };
 }

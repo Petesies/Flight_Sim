@@ -8,7 +8,7 @@
 //
 //   engine voices ─┐
 //   wind ──────────┤
-//   ground roll ───┼─> viewLP ─> liveBus ─> pauseGain ─> volumeGain ─> limiter ─> destination
+//   ground roll ───┼─> viewLP ─> liveBus ─> pauseGain ─> limiter ─> volumeGain ─> destination
 //   motor ─────────┤                ^          ^
 //   touchdown* ────┘   stall horn ──┘          └── crash burst*        (* short-lived one-shots)
 //
@@ -19,7 +19,9 @@
 /** Time constant (s) for continuous parameter changes. Short enough to track, long enough to avoid zipper noise. */
 export const TAU = 0.06;
 const PAUSE_TAU = 0.08;
-const CRASH_FADE_TAU = 0.35;
+const CRASH_FADE_TAU = 0.2;
+/** Output scale after the limiter. The compressor's attack lets brief transients past its threshold, so keep headroom. */
+export const OUTPUT_HEADROOM = 0.85;
 const NOISE_SECONDS = 2;
 const MAX_TOUCHDOWN_VOICES = 2;
 
@@ -68,9 +70,9 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
   const limiter = node(ctx.createDynamicsCompressor());
   limiter.threshold.value = -6; limiter.knee.value = 0; limiter.ratio.value = 20;
   limiter.attack.value = 0.002; limiter.release.value = 0.15;
-  limiter.connect(destination);
-  const volumeGain = gain(1); volumeGain.connect(limiter);
-  const pauseGain = gain(1); pauseGain.connect(volumeGain);
+  const volumeGain = gain(OUTPUT_HEADROOM); volumeGain.connect(destination);
+  limiter.connect(volumeGain);
+  const pauseGain = gain(1); pauseGain.connect(limiter);
   const liveBus = gain(1); liveBus.connect(pauseGain);
   const viewLP = filter('lowpass', 18000); viewLP.connect(liveBus);
 
@@ -184,7 +186,7 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
   }
 
   function setVolume(v, when) {
-    volumeGain.gain.setTargetAtTime(v, when, 0.03);
+    volumeGain.gain.setTargetAtTime(v * OUTPUT_HEADROOM, when, 0.03);
   }
 
   // ---- One-shots ---------------------------------------------------------------------------
@@ -251,7 +253,7 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
 
   function stop() {
     for (const s of sources) { try { s.stop(); } catch { /* already stopped */ } }
-    limiter.disconnect();
+    volumeGain.disconnect();
   }
 
   return {
