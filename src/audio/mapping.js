@@ -142,7 +142,25 @@ export function touchdownParams(sinkRate) {
   };
 }
 
-/** One-shot crash noise burst. */
-export function crashParams() {
-  return { gain: 1, duration: 1.2, cutoff: 5000 };
+/** Impact speeds (m/s) that map to the quietest and loudest crash, and the stand-in for an unknown speed. */
+export const CRASH_SPEED_MIN = 5; // a soft gear collapse
+export const CRASH_SPEED_MAX = 100; // a high-speed impact; faster sounds the same
+export const CRASH_SPEED_UNKNOWN = 30; // missing or NaN speed: treat as moderate
+
+/**
+ * One-shot crash noise burst, scaled by impact speed (m/s, from the crash event's `speed`).
+ * Loudness, length and brightness rise with log(speed) between CRASH_SPEED_MIN and CRASH_SPEED_MAX,
+ * because loudness is perceived roughly logarithmically: 5 -> 10 m/s should be as audible a step
+ * as 50 -> 100 m/s.
+ */
+export function crashParams(speed) {
+  let v;
+  if (typeof speed !== 'number' || Number.isNaN(speed)) v = CRASH_SPEED_UNKNOWN;
+  else v = Math.min(Math.max(speed, CRASH_SPEED_MIN), CRASH_SPEED_MAX); // also clamps +-Infinity
+  const k = Math.log(v / CRASH_SPEED_MIN) / Math.log(CRASH_SPEED_MAX / CRASH_SPEED_MIN); // 0..1
+  return {
+    gain: 0.3 + 0.7 * k,
+    duration: 0.4 + 1.6 * k,
+    cutoff: 1200 + 4800 * k,
+  };
 }

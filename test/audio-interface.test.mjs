@@ -132,6 +132,15 @@ for (const def of [AIRCRAFT.skylark, AIRCRAFT.swift]) {
   });
 }
 
+test('crash events with any speed value never throw (B-0003a)', () => {
+  for (const speed of [undefined, null, NaN, -5, 0, 5, 60, 1e9, Infinity, -Infinity, 'fast']) {
+    const a = createAudio(AIRCRAFT.skylark);
+    a.start();
+    a.onEvent({ type: 'crash', reason: 'test', speed });
+    a.dispose();
+  }
+});
+
 test('start() without Web Audio runs silently', () => {
   globalThis.AudioContext = undefined;
   const a = createAudio(AIRCRAFT.skylark);
