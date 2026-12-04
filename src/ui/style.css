@@ -99,3 +99,9 @@ body.mouse-yoke #app canvas { cursor: crosshair; }
 .map .card { padding: 14px; }
 .map canvas { display: block; border-radius: 8px; width: min(78vh, 86vw); height: min(78vh, 86vw); image-rendering: auto; }
 .map .legend { display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; margin-top: 8px; }
+
+/* Start-up failure screen */
+.fatal { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 40px; background: #0b1220; color: #e6edf6; font: 16px/1.5 system-ui, sans-serif; text-align: center; z-index: 100; }
+.fatal h1 { color: #f0b429; font-size: 28px; margin: 0 0 12px; }
+.fatal p { max-width: 640px; margin: 0; color: #b6c2d2; }

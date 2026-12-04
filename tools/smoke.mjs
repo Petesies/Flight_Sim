@@ -1,6 +1,7 @@
 // Browser smoke test: serves the app, drives it in headless Chrome, captures screenshots and
 // fails on any console error, page error or failed request.
-// Usage: node tools/smoke.mjs [--headed] [--out smoke-output] [--chrome path]
+// Usage: node tools/smoke.mjs [--gpu] [--headed] [--out smoke-output] [--chrome path]
+//   --gpu  render on the real GPU (default is SwiftShader, which works everywhere but slowly)
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,6 +13,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
 const out = resolve(root, opt('--out', 'smoke-output'));
 const headed = args.includes('--headed');
+const gpu = args.includes('--gpu');
 const candidates = [
   opt('--chrome'), process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -31,7 +33,8 @@ const problems = [];
 const log = [];
 const browser = await puppeteer.launch({
   executablePath: chrome, headless: !headed,
-  args: ['--window-size=1280,720', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--window-size=1280,720', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required',
+    ...(gpu ? ['--enable-gpu', '--force-high-performance-gpu'] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])],
   defaultViewport: { width: 1280, height: 720 },
 });
 const page = await browser.newPage();

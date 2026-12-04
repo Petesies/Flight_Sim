@@ -313,5 +313,27 @@ class App {
   }
 }
 
-const app = new App(document.getElementById('app'));
-window.__aerie = app; // for the smoke test and debugging in the console
+function fatal(title, detail) {
+  const el = document.createElement('div');
+  el.className = 'fatal';
+  el.innerHTML = `<h1>${title}</h1><p>${detail}</p>`;
+  document.body.appendChild(el);
+}
+
+function webglAvailable() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+}
+
+if (!webglAvailable()) {
+  fatal('WebGL not available', 'Aerie needs WebGL 2. Use a current Chrome, Edge or Firefox with hardware acceleration '
+    + 'turned on (Chrome/Edge: Settings → System). On laptops, let the browser use the high-performance GPU '
+    + '(Windows Settings → Display → Graphics). Check chrome://gpu for details.');
+} else {
+  try {
+    const app = new App(document.getElementById('app'));
+    window.__aerie = app; // for the smoke test and debugging in the console
+  } catch (err) {
+    console.error(err);
+    fatal('Aerie could not start', String(err && err.message || err));
+  }
+}

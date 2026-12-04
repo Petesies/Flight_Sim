@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 
 export const VIEWS = ['cockpit', 'chase', 'orbit', 'flyby', 'tower'];
+// Default cockpit head pose: about 10° nose-down so both the panel and the horizon are in view.
+export const HEAD_PITCH = -0.18;
 export const VIEW_LABELS = { cockpit: 'Cockpit', chase: 'Chase', orbit: 'Orbit', flyby: 'Fly-by', tower: 'Tower' };
 
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -11,7 +13,7 @@ export class CameraRig {
     this.camera = camera;
     this.world = world;
     this.view = 'cockpit';
-    this.look = { yaw: 0, pitch: 0 }; // cockpit head (radians)
+    this.look = { yaw: 0, pitch: HEAD_PITCH }; // cockpit head (radians)
     this.orbit = { yaw: 0.6, pitch: 0.25, dist: 22 };
     this.chase = { yaw: 0, pitch: 0, dist: 1 };
     this.fov = { cockpit: 72, external: 60 };
@@ -24,7 +26,7 @@ export class CameraRig {
     this.view = v;
     this.flybyPoint = null;
     this.chasePos = null;
-    if (v !== 'cockpit') this.look = { yaw: 0, pitch: 0 };
+    if (v !== 'cockpit') this.look = { yaw: 0, pitch: HEAD_PITCH };
   }
 
   cycle(dir = 1) {
@@ -53,7 +55,7 @@ export class CameraRig {
   }
 
   centre() {
-    this.look = { yaw: 0, pitch: 0 };
+    this.look = { yaw: 0, pitch: HEAD_PITCH };
     this.chase.yaw = 0; this.chase.pitch = 0;
   }
 

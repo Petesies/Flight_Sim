@@ -1,7 +1,9 @@
 node_modules/
 .worktrees/
-*.png
+/*.png
+/smoke-output/**/*.png
 !docs/**/*.png
 .DS_Store
 Thumbs.db
 smoke-output/
+!assets/*.png

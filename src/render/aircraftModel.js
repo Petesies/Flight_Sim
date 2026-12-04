@@ -48,7 +48,7 @@ function glassPanel(corners, material) {
   // corners: 4 points in order, counter-clockwise when seen from outside.
   const [a, b, c, d] = corners.map((p) => new THREE.Vector3(...p));
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c, a, c, d].flatMap((v) => [v.x, v.y, v.z]), 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute([a, c, b, a, d, c].flatMap((v) => [v.x, v.y, v.z]), 3));
   g.computeVertexNormals();
   return new THREE.Mesh(g, material);
 }
@@ -79,29 +79,24 @@ function buildSkylark(def) {
   const surf = mat(C.body, { side: THREE.DoubleSide });
 
   const fus = new THREE.Mesh(loft([
-    { z: -2.45, w: 0.55, h: 0.5, y: -0.05 },
-    { z: -1.9, w: 0.95, h: 0.85, y: -0.05 },
-    { z: -1.3, w: 1.12, h: 1.2, y: 0.0 },
-    { z: -0.9, w: 1.2, h: 1.48, y: 0.12 },
+    // The cowling top stays below the pilot's eye line and meets the windshield at y 0.2,
+    // matching def.cockpit.windshield, so the nose is visible from the cockpit.
+    { z: -2.45, w: 0.55, h: 0.5, y: -0.1 },
+    { z: -1.9, w: 0.95, h: 0.78, y: -0.2 },
+    { z: -1.3, w: 1.12, h: 0.96, y: -0.27 },
+    { z: -0.8, w: 1.2, h: 1.5, y: 0.12 },
     { z: 0.9, w: 1.18, h: 1.48, y: 0.12 },
     { z: 1.6, w: 0.92, h: 1.08, y: 0.16 },
     { z: 4.0, w: 0.46, h: 0.56, y: 0.25 },
     { z: 5.8, w: 0.18, h: 0.34, y: 0.36 },
   ], 10, 0.6), body);
   root.add(fus);
-  // Red cheat line along the fuselage.
-  const stripe = new THREE.Mesh(loft([
-    { z: -2.3, w: 0.62, h: 0.1, y: -0.12 }, { z: -1.3, w: 1.15, h: 0.1, y: -0.12 },
-    { z: 1.0, w: 1.21, h: 0.1, y: -0.1 }, { z: 4.0, w: 0.48, h: 0.08, y: 0.12 }, { z: 5.6, w: 0.2, h: 0.06, y: 0.3 },
-  ], 10, 0.6), trim);
-  stripe.scale.set(1.01, 1, 1);
-  root.add(stripe);
 
   // Windows (outward-facing glass, invisible from inside).
-  root.add(glassPanel([[-0.5, 0.42, -1.33], [0.5, 0.42, -1.33], [0.52, 0.86, -0.84], [-0.52, 0.86, -0.84]], glass));
+  root.add(glassPanel([[-0.5, 0.22, -1.31], [0.5, 0.22, -1.31], [0.53, 0.87, -0.81], [-0.53, 0.87, -0.81]], glass));
   for (const sx of [-1, 1]) {
     const x = sx * 0.615;
-    const pts = [[x, 0.25, -0.85], [x, 0.25, 0.75], [x, 0.78, 0.75], [x, 0.8, -0.85]];
+    const pts = [[x, 0.25, -0.7], [x, 0.25, 0.75], [x, 0.78, 0.75], [x, 0.8, -0.7]];
     if (sx < 0) pts.reverse();
     root.add(glassPanel(pts, glass));
   }

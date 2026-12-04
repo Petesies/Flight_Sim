@@ -14,5 +14,17 @@
   <div id="app"></div>
   <noscript>Aerie needs JavaScript enabled.</noscript>
   <script type="module" src="/src/main.js"></script>
+  <script>
+    // Watchdog: if the app's modules fail to load (old browser, opened from file://), say so.
+    setTimeout(function () {
+      if (window.__aerie || document.querySelector('.fatal')) return;
+      var d = document.createElement('div');
+      d.className = 'fatal';
+      d.innerHTML = location.protocol === 'file:'
+        ? '<h1>Start Aerie with its launcher</h1><p>Browsers block this page when it is opened straight from disk. Use the Aerie desktop shortcut or Start-Aerie.ps1, or run <code>node server/serve.mjs --open</code>, then use the address it prints.</p>'
+        : '<h1>Aerie did not start</h1><p>Use a current Chrome, Edge or Firefox. Press F12 and look at the Console tab for the error.</p>';
+      document.body.appendChild(d);
+    }, 12000);
+  </script>
 </body>
 </html>

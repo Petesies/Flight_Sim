@@ -1,10 +1,10 @@
 // Zero-dependency static file server for Aerie. Serves the project folder on localhost only.
 // Usage: node server/serve.mjs [--port 8080] [--open]
-import { createServer } from 'node:http';
+import { createServer, get } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exec } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const args = process.argv.slice(2);
@@ -39,14 +39,43 @@ const server = createServer(async (req, res) => {
   }
 });
 
+// Opens the default browser without a shell. On Windows this deliberately avoids cmd.exe
+// ("start"), which some machines disable by policy.
 function openBrowser(url) {
-  const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
-  exec(cmd, (err) => { if (err) console.log(`Open ${url} in your browser.`); });
+  const [bin, argv] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+    : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try {
+    const child = spawn(bin, argv, { stdio: 'ignore', detached: true, windowsHide: true });
+    child.on('error', () => console.log(`  Could not open a browser automatically. Open ${url} yourself.`));
+    child.unref();
+  } catch {
+    console.log(`  Could not open a browser automatically. Open ${url} yourself.`);
+  }
+}
+
+// Is an Aerie server already answering on this port? (Launching twice should reuse it.)
+function isAerie(p) {
+  return new Promise((done) => {
+    const req = get({ host: '127.0.0.1', port: p, path: '/index.html', timeout: 1500 }, (res) => {
+      let body = '';
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => done(body.includes('<title>Aerie')));
+    });
+    req.on('error', () => done(false));
+    req.on('timeout', () => { req.destroy(); done(false); });
+  });
 }
 
 function listen(attempt = 0) {
-  server.once('error', (err) => {
-    if (err.code === 'EADDRINUSE' && attempt < 10) { port += 1; listen(attempt + 1); }
+  server.once('error', async (err) => {
+    if (err.code === 'EADDRINUSE' && await isAerie(port)) {
+      const url = `http://localhost:${port}/`;
+      console.log(`
+  Aerie is already running at ${url}${shouldOpen ? ': opening it.' : '.'}
+`);
+      if (shouldOpen) openBrowser(url);
+      setTimeout(() => process.exit(0), 2500);
+    } else if (err.code === 'EADDRINUSE' && attempt < 10) { port += 1; listen(attempt + 1); }
     else { console.error(err); process.exit(1); }
   });
   server.listen(port, '127.0.0.1', () => {

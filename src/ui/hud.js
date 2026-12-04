@@ -81,7 +81,7 @@ export class Hud {
     f.vs.textContent = `${vs > 0 ? '+' : ''}${vs} fpm`;
     f.hdg.textContent = `${String(Math.round(state.heading) % 360).padStart(3, '0')}°`;
     f.agl.textContent = `${Math.max(0, Math.round(state.agl * M_TO_FT)).toLocaleString()} ft`;
-    f.g.textContent = `${state.gLoad.toFixed(1)} · ${state.alpha.toFixed(0)}°`;
+    f.g.textContent = `${state.gLoad.toFixed(1)} · ${state.ias > 10 ? state.alpha.toFixed(0) + '°' : '-'}`;
     f.thr.textContent = `${Math.round(c.throttle * 100)}%`;
     f.thrbar.style.width = `${c.throttle * 100}%`;
     if (state.engine.type === 'piston') { f.engk.textContent = 'RPM'; f.eng.textContent = Math.round(state.engine.rpm / 10) * 10; }
