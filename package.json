@@ -1,0 +1,20 @@
+{
+  "name": "aerie-flight-sim",
+  "version": "0.1.0",
+  "description": "Aerie: a low-fi 3D flight simulator with procedural worlds and simulated cockpits. Runs locally in the browser.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/serve.mjs --open",
+    "serve": "node server/serve.mjs",
+    "test": "node --test test/",
+    "smoke": "node tools/smoke.mjs",
+    "worldmap": "node tools/worldmap.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}
