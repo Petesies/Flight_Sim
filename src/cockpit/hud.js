@@ -35,12 +35,10 @@ export function createHud(kit, eye, place) {
   const mat = new THREE.MeshBasicMaterial({
     map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
   });
-  kit.track(mat);
   const symbology = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
   symbology.position.set(cx, cy, cz + 0.001); symbology.name = 'hud-symbology';
   symbology.renderOrder = 2;
   const glassMat = new THREE.MeshBasicMaterial({ color: 0x9fffc0, transparent: true, opacity: 0.06, depthWrite: false });
-  kit.track(glassMat);
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(size, size), glassMat);
   glass.position.set(cx, cy, cz); glass.name = 'hud-glass';
   glass.renderOrder = 1;

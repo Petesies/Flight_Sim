@@ -24,15 +24,11 @@ const BACKLIGHT = new THREE.Color(1.0, 0.82, 0.62); // warm panel lighting
 /** Shared materials and helpers used by the cabin and instrument builders. */
 function createKit() {
   const faceMaterials = []; // dial faces, for night backlighting
-  // Every material ends up on a mesh in the group, and dispose() frees them by walking the graph.
-  // track() marks the call sites that create one-off materials; it returns its argument unchanged.
-  const track = (m) => m;
-  const staticMaterial = track(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  const needleMaterial = track(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x000000 }));
+  const staticMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const needleMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x000000 });
   const kit = {
     staticMaterial,
     needleMaterial,
-    track,
     /** MeshBuilder -> BufferGeometry (non-indexed, flat normals). */
     geometry(b) {
       const g = new THREE.BufferGeometry();
@@ -64,7 +60,7 @@ function createKit() {
         alphaTest: transparent ? 0.5 : 0, transparent: false,
       });
       faceMaterials.push(m);
-      return track(m);
+      return m;
     },
     setNight(on) {
       for (const m of faceMaterials) m.emissiveIntensity = on ? 0.75 : 0;
