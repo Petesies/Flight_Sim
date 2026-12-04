@@ -74,7 +74,11 @@ export class Hud {
       this.lastWarn = wkey;
       f.warnings.innerHTML = warnings.map(([t, cls]) => `<div class="warn ${cls}">${t}</div>`).join('');
     }
-    if (!this.visible) { f.fps.textContent = `${info.fps.toFixed(0)} fps`; return; }
+    if (!this.visible) {
+      f.fps.textContent = `${info.fps.toFixed(0)} fps`;
+      f.footer.textContent = `${VIEW_LABELS[info.view]} view · ${info.timeLabel} · H shows the HUD`;
+      return;
+    }
     f.ias.textContent = `${Math.round(state.ias * MS_TO_KT)} kt`;
     f.alt.textContent = `${Math.round(state.altitude * M_TO_FT).toLocaleString()} ft`;
     const vs = Math.round((state.verticalSpeed * MS_TO_FPM) / 10) * 10;

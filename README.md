@@ -10,7 +10,13 @@ A low-fi 3D flight simulator that runs locally in your browser. It has:
 
 Graphics are deliberately flat-shaded and low-poly. On a laptop RTX 3050 Ti it holds 60 fps at 1080p.
 
-![Chase view on the runway](docs/chase.png)
+![The Skylark climbing out of its home airport](docs/chase.png)
+
+| Skylark cockpit | Swift cockpit with HUD |
+|---|---|
+| ![Skylark cockpit](docs/cockpit-skylark.png) | ![Swift cockpit](docs/cockpit-swift.png) |
+| **Moving map** | **Dusk approach** |
+| ![Map](docs/map.png) | ![Dusk](docs/dusk-approach.png) |
 
 ---
 
@@ -190,6 +196,7 @@ All of these run with plain `node`. No build step is required.
 | `node tools/smoke.mjs --gpu` | Drives the real app in headless Chrome. Fails on any console error and saves screenshots to `smoke-output/`. Leave out `--gpu` to use SwiftShader. |
 | `node tools/worldmap.mjs aerie 64 1024 map.png` | Renders a world seed (64 km across) to a PNG. |
 | `node tools/probe.mjs` | Prints flight-model numbers: trim, climb, turn and glide. |
+| `node tools/screenshots.mjs` | Regenerates the README screenshots in `docs/` (uses the GPU). |
 | `node tools/make-icon.mjs` | Regenerates `assets/aerie.ico`. |
 
 ```
