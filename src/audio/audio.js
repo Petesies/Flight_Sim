@@ -6,7 +6,7 @@
 // Every method is a safe no-op before start() and after dispose(). start() is idempotent.
 // update() allocates nothing: it maps the state into a reused params object (mapping.js) and
 // sets AudioParams with setTargetAtTime (graph.js).
-import { createParams, computeParams, touchdownParams, crashParams } from './mapping.js';
+import { createParams, computeParams, touchdownParams, scrapeParams, crashSoundParams } from './mapping.js';
 import { createAudioGraph } from './graph.js';
 
 const clamp01 = (x) => (x > 1 ? 1 : x > 0 ? x : 0); // NaN -> 0
@@ -45,7 +45,8 @@ export function createAudio(def) {
     onEvent(event) {
       if (!graph || !event) return;
       if (event.type === 'touchdown') graph.touchdown(touchdownParams(event.sinkRate), ctx.currentTime);
-      else if (event.type === 'crash') graph.crash(crashParams(event.speed), ctx.currentTime);
+      else if (event.type === 'scrape') graph.scrape(scrapeParams(event.speed), ctx.currentTime);
+      else if (event.type === 'crash') graph.crash(crashSoundParams(event), ctx.currentTime); // splash if ditched
     },
 
     /** Fade to silence while paused. */

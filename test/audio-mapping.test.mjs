@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { AIRCRAFT } from '../src/core/aircraft/aircraft.js';
 import {
   createParams, computeParams, firingFrequency, touchdownParams, crashParams,
+  scrapeParams, splashParams, isWaterCrash, crashSoundParams,
   VIEW_CUTOFF, COCKPIT_WIND_FACTOR,
 } from '../src/audio/mapping.js';
 
@@ -209,4 +210,60 @@ test('crash speed missing, NaN, Infinity or negative is handled safely (missing/
   for (const p of [crashParams(), crashParams(NaN), crashParams(Infinity), crashParams(-1)]) {
     for (const [k, v] of Object.entries(p)) assert.ok(Number.isFinite(v), `${k}=${v}`);
   }
+});
+
+// ---- B-0003b: scrape and water splash ------------------------------------------------------
+const finiteAll = (p) => { for (const [k, v] of Object.entries(p)) assert.ok(Number.isFinite(v), `${k}=${v}`); };
+
+test('scrape: short, bounded, and scales with speed (0..5 m/s skid sink speed)', () => {
+  const speeds = [0, 0.5, 1, 2, 3, 4, 5, 20];
+  for (let i = 1; i < speeds.length; i++) {
+    const a = scrapeParams(speeds[i - 1]), b = scrapeParams(speeds[i]);
+    assert.ok(b.gain >= a.gain && b.duration >= a.duration, `non-decreasing ${speeds[i - 1]} -> ${speeds[i]}`);
+  }
+  assert.ok(scrapeParams(4).gain > scrapeParams(0.5).gain * 1.5, 'a hard scrape is clearly louder');
+  for (const v of speeds) {
+    const p = scrapeParams(v);
+    finiteAll(p);
+    assert.ok(p.gain > 0 && p.gain <= 1, `gain ${p.gain}`);
+    assert.ok(p.duration > 0 && p.duration <= 0.8, `short: ${p.duration}`);
+    assert.ok(p.freq > 200 && p.freq < 8000, `freq ${p.freq}`);
+  }
+  assert.deepEqual(scrapeParams(5), scrapeParams(500), 'capped');
+});
+
+test('scrape: missing, NaN, negative, Infinity or non-number speed is safe (missing/NaN = moderate)', () => {
+  const moderate = scrapeParams(1.5);
+  for (const v of [undefined, null, NaN, 'hard']) assert.deepEqual(scrapeParams(v), moderate, String(v));
+  assert.deepEqual(scrapeParams(Infinity), scrapeParams(5));
+  assert.deepEqual(scrapeParams(-3), scrapeParams(0));
+  for (const v of [undefined, NaN, Infinity, -Infinity, -3]) finiteAll(scrapeParams(v));
+});
+
+test('isWaterCrash keys off the crash reason', () => {
+  assert.equal(isWaterCrash('Ditched in the water'), true);
+  assert.equal(isWaterCrash('ditched in the WATER'), true, 'case-insensitive');
+  assert.equal(isWaterCrash('The left wingtip struck the ground'), false);
+  assert.equal(isWaterCrash('Gear collapsed'), false);
+  for (const r of [undefined, null, 42, {}, '']) assert.equal(isWaterCrash(r), false, String(r));
+});
+
+test('splash: duller, softer-attacked and lower than the impact burst at the same speed', () => {
+  for (const v of [5, 30, 60, 100, undefined, NaN]) {
+    const s = splashParams(v), c = crashParams(v);
+    finiteAll(s);
+    assert.ok(s.cutoff < c.cutoff * 0.5, `cutoff ${s.cutoff} vs ${c.cutoff} at ${v}`);
+    assert.ok(s.cutoffEnd < s.cutoff, 'cutoff falls (the splash settles)');
+    assert.ok(s.attack > c.attack, `softer attack ${s.attack} vs ${c.attack}`);
+    assert.ok(s.gain > 0 && s.gain <= 1 && s.duration > 0 && s.duration <= 2.5);
+  }
+  assert.ok(splashParams(60).gain > splashParams(5).gain, 'faster ditching is louder');
+  assert.ok(splashParams(60).duration > splashParams(5).duration, 'and longer');
+});
+
+test('crashSoundParams picks the splash for a water crash and the impact burst otherwise', () => {
+  assert.deepEqual(crashSoundParams({ type: 'crash', reason: 'Ditched in the water', speed: 40 }), splashParams(40));
+  assert.deepEqual(crashSoundParams({ type: 'crash', reason: 'The nose struck the ground', speed: 40 }), crashParams(40));
+  assert.deepEqual(crashSoundParams({ type: 'crash' }), crashParams(undefined));
+  assert.deepEqual(crashSoundParams(undefined), crashParams(undefined));
 });

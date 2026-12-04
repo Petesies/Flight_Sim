@@ -10,7 +10,7 @@
 //   wind ──────────┤
 //   ground roll ───┼─> viewLP ─> liveBus ─> pauseGain ─> limiter ─> volumeGain ─> destination
 //   motor ─────────┤                ^          ^
-//   touchdown* ────┘   stall horn ──┘          └── crash burst*        (* short-lived one-shots)
+//   touchdown*, scrape* ┘ stall horn ┘          └── crash burst / splash*   (* short-lived one-shots)
 //
 // viewLP is the cockpit "cabin" low-pass. The stall horn is a cockpit instrument, so it bypasses it.
 // liveBus fades out after a crash. The crash burst bypasses liveBus so it is heard while the rest
@@ -24,6 +24,10 @@ const CRASH_FADE_TAU = 0.2;
 export const OUTPUT_HEADROOM = 0.85;
 const NOISE_SECONDS = 2;
 const MAX_TOUCHDOWN_VOICES = 2;
+const MAX_SCRAPE_VOICES = 1;
+/** Total node budget (persistent + live one-shots). One-shots that would exceed it are dropped. */
+export const NODE_BUDGET = 40;
+const CRASH_NODES = 3; // always kept free for the crash / splash burst
 
 /** Deterministic white noise (LCG), so offline renders are repeatable. */
 function makeNoiseBuffer(ctx) {
@@ -190,6 +194,11 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
   }
 
   // ---- One-shots ---------------------------------------------------------------------------
+  /** Can a non-crash one-shot of n nodes play without eating the crash reserve? */
+  function affordable(n) {
+    return persistent + transient + n + CRASH_NODES <= NODE_BUDGET;
+  }
+
   function track(nodes, endSource, onDone) {
     transient += nodes.length;
     if (transient > maxTransient) maxTransient = transient;
@@ -203,6 +212,7 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
   /** Tyre chirp and gear thump, scaled by touchdown params (mapping.touchdownParams). */
   function touchdown(t, when) {
     if (touchdownVoices >= MAX_TOUCHDOWN_VOICES) return false; // per-wheel events arrive together
+    if (!affordable(5)) return false;
     touchdownVoices++;
     const end = when + Math.max(t.chirpDuration, t.thumpDuration) * 4;
 
@@ -233,22 +243,49 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
     return true;
   }
 
-  /** Crash: a short noise burst while everything else fades out. */
+  /** Tail-skid scrape: a short band-passed noise grind (mapping.scrapeParams). */
+  let scrapeVoices = 0;
+  function scrape(sp, when) {
+    if (scrapeVoices >= MAX_SCRAPE_VOICES || !affordable(3)) return false;
+    scrapeVoices++;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(sp.freq, when);
+    bp.frequency.exponentialRampToValueAtTime(sp.freq * 0.6, when + sp.duration);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, when);
+    env.gain.linearRampToValueAtTime(sp.gain, when + 0.015);
+    env.gain.setValueAtTime(sp.gain, when + sp.duration * 0.5);
+    env.gain.setTargetAtTime(0, when + sp.duration * 0.5, sp.duration / 8);
+    src.connect(bp); bp.connect(env); env.connect(viewLP);
+    src.start(when, (when * 3.17) % NOISE_SECONDS); src.stop(when + sp.duration * 1.6);
+    track([src, bp, env], src, () => { scrapeVoices--; });
+    return true;
+  }
+
+  /**
+   * Crash: a noise burst while everything else fades out. Plays the impact burst or the water
+   * splash: both come as {gain, duration, cutoff, cutoffEnd, attack} (mapping.crashSoundParams).
+   */
   function crash(c, when) {
     liveBus.gain.setTargetAtTime(0, when, CRASH_FADE_TAU);
     last[0] = 0;
+    if (persistent + transient + CRASH_NODES > NODE_BUDGET) return false; // only if crashes overlap
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = c.cutoff;
-    lp.frequency.setTargetAtTime(200, when + 0.05, c.duration / 3);
+    lp.frequency.setTargetAtTime(c.cutoffEnd, when + 0.05, c.duration / 3);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0, when);
-    env.gain.linearRampToValueAtTime(c.gain, when + 0.005);
-    env.gain.setTargetAtTime(0, when + 0.05, c.duration / 5);
+    env.gain.linearRampToValueAtTime(c.gain, when + c.attack);
+    env.gain.setTargetAtTime(0, when + Math.max(0.05, c.attack), c.duration / 5);
     src.connect(lp); lp.connect(env); env.connect(pauseGain);
     src.start(when, 0.37); src.stop(when + c.duration * 1.5);
     track([src, lp, env], src);
+    return true;
   }
 
   function stop() {
@@ -257,7 +294,7 @@ export function createAudioGraph(ctx, def, destination = ctx.destination) {
   }
 
   return {
-    apply, setPaused, setVolume, touchdown, crash, stop,
+    apply, setPaused, setVolume, touchdown, scrape, crash, stop,
     /** Persistent nodes built by start() (excludes the context destination). */
     get persistentNodes() { return persistent; },
     /** One-shot nodes alive right now, and the most there have been at once. */

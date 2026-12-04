@@ -154,13 +154,67 @@ export const CRASH_SPEED_UNKNOWN = 30; // missing or NaN speed: treat as moderat
  * as 50 -> 100 m/s.
  */
 export function crashParams(speed) {
-  let v;
-  if (typeof speed !== 'number' || Number.isNaN(speed)) v = CRASH_SPEED_UNKNOWN;
-  else v = Math.min(Math.max(speed, CRASH_SPEED_MIN), CRASH_SPEED_MAX); // also clamps +-Infinity
-  const k = Math.log(v / CRASH_SPEED_MIN) / Math.log(CRASH_SPEED_MAX / CRASH_SPEED_MIN); // 0..1
+  const k = crashSpeedFactor(speed);
   return {
     gain: 0.3 + 0.7 * k,
     duration: 0.4 + 1.6 * k,
     cutoff: 1200 + 4800 * k,
+    cutoffEnd: 200, // the low-pass closes down to this as the burst decays
+    attack: 0.005, // s: a sharp hit
+  };
+}
+
+/** 0..1 log-scaled impact speed (see crashParams). Missing/NaN speed = moderate. */
+function crashSpeedFactor(speed) {
+  let v;
+  if (typeof speed !== 'number' || Number.isNaN(speed)) v = CRASH_SPEED_UNKNOWN;
+  else v = Math.min(Math.max(speed, CRASH_SPEED_MIN), CRASH_SPEED_MAX); // also clamps +-Infinity
+  return Math.log(v / CRASH_SPEED_MIN) / Math.log(CRASH_SPEED_MAX / CRASH_SPEED_MIN);
+}
+
+/** True for a crash into water. Keys off the event's `reason` ('Ditched in the water' from the core). */
+export function isWaterCrash(reason) {
+  return typeof reason === 'string' && /water|ditch/i.test(reason);
+}
+
+/**
+ * Water ditching: a duller, lower splash instead of the impact burst. Same speed scaling, but a much
+ * lower, closing low-pass (no metallic crack), a softer attack (a whoosh, not a hit) and a longer tail.
+ * Same shape as crashParams, so graph.crash() plays either.
+ */
+export function splashParams(speed) {
+  const k = crashSpeedFactor(speed);
+  return {
+    gain: 0.3 + 0.6 * k,
+    duration: 0.8 + 1.4 * k,
+    cutoff: 300 + 900 * k,
+    cutoffEnd: 120,
+    attack: 0.04 + 0.04 * k,
+  };
+}
+
+/** The one-shot for a crash event: a splash for a water crash, the impact burst otherwise. */
+export function crashSoundParams(event) {
+  const e = event || EMPTY;
+  return isWaterCrash(e.reason) ? splashParams(e.speed) : crashParams(e.speed);
+}
+
+/** Scrape speeds (m/s): the skid point's sink speed. Above 5 m/s the core calls it a crash instead. */
+export const SCRAPE_SPEED_MAX = 5;
+export const SCRAPE_SPEED_UNKNOWN = 1.5;
+
+/**
+ * Tail-skid scrape: a short band-passed noise grind, scaled by the skid's sink speed. A square-root
+ * curve, so even a light touch is audible (you should know you over-rotated).
+ */
+export function scrapeParams(speed) {
+  let v;
+  if (typeof speed !== 'number' || Number.isNaN(speed)) v = SCRAPE_SPEED_UNKNOWN;
+  else v = Math.min(Math.max(speed, 0), SCRAPE_SPEED_MAX);
+  const k = Math.sqrt(v / SCRAPE_SPEED_MAX);
+  return {
+    gain: 0.12 + 0.4 * k,
+    duration: 0.2 + 0.35 * k,
+    freq: 700 + 900 * k, // grind band centre; it slides down as the scrape decays
   };
 }
