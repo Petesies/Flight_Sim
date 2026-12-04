@@ -286,10 +286,13 @@ function finish(root, def, parts) {
   blob.renderOrder = 2;
   const span = def.wing.b;
   let wheelSpin = 0, t = 0;
+  let cockpitView = false;
 
   return {
     root, shadow: blob, def,
     setCockpitView(on) {
+      if (on === cockpitView) return; // called every frame; only walk the model on a change
+      cockpitView = on;
       root.traverse((o) => { if (o.userData.hideInCockpit) o.visible = !on; });
     },
     /** Update animated parts. */
@@ -305,7 +308,8 @@ function finish(root, def, parts) {
         const rpm = state.engine.rpm;
         parts.prop.rotation.z += (rpm / 60) * Math.PI * 2 * dt * (rpm > 1400 ? 0.13 : 1);
         parts.disc.visible = rpm > 900;
-        parts.disc.material.opacity = Math.min(0.22, rpm / 12000);
+        // From the cockpit the disc is right in front of the eye: only a faint shimmer.
+        parts.disc.material.opacity = Math.min(0.22, rpm / 12000) * (cockpitView ? 0.3 : 1);
       }
       if (parts.glow) parts.glowMat.opacity = Math.max(0, (state.engine.n1 - 0.5) * 1.6);
       // Gear
