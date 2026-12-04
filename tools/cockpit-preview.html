@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aerie: cockpit preview</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.js" } }
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 13px/1.4 system-ui, sans-serif; }
+    canvas { display: block; }
+    #ui {
+      position: fixed; top: 8px; left: 8px; padding: 8px 10px; border-radius: 6px;
+      background: rgba(10, 12, 16, 0.72); color: #e8e8e0; user-select: none;
+    }
+    #ui button { margin: 2px 2px 2px 0; padding: 3px 9px; border: 1px solid #556; border-radius: 4px; background: #23262d; color: #e8e8e0; cursor: pointer; }
+    #ui button.on { background: #3d6db5; border-color: #7aa3e0; }
+    #stats { margin-top: 4px; font-family: ui-monospace, monospace; font-size: 12px; color: #b8c4d0; white-space: pre; }
+    #hint { margin-top: 4px; color: #8a96a3; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div>
+      <button id="ac-skylark">Skylark</button><button id="ac-swift">Swift</button>
+      <button id="night">Night</button><button id="freeze">Freeze</button><button id="reset-view">Reset view</button>
+    </div>
+    <div id="stats">loading...</div>
+    <div id="hint">Drag to look around. URL options: ?aircraft=swift&amp;t=12&amp;night=1&amp;tilt=12&amp;fov=70&amp;ui=0</div>
+  </div>
+  <script type="module" src="/tools/cockpit-preview.js"></script>
+</body>
+</html>
