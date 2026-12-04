@@ -174,7 +174,39 @@ test('touchdown: chirp and thump scale with sinkRate and stay bounded', () => {
 });
 
 test('crash burst parameters are finite, bounded, and short', () => {
-  const p = crashParams();
-  assert.ok(p.gain > 0 && p.gain <= 1);
-  assert.ok(p.duration > 0 && p.duration <= 2);
+  for (const v of [0, 5, 30, 60, 100, 500]) {
+    const p = crashParams(v);
+    assert.ok(p.gain > 0 && p.gain <= 1, `gain at ${v}`);
+    assert.ok(p.duration > 0 && p.duration <= 2, `duration at ${v}`);
+    assert.ok(p.cutoff > 0 && p.cutoff < 20000, `cutoff at ${v}`);
+  }
+});
+
+test('crash burst scales with impact speed: monotonic, clearly different, capped', () => {
+  const speeds = [0, 2, 5, 10, 20, 40, 60, 80, 100, 150, 300];
+  for (let i = 1; i < speeds.length; i++) {
+    const a = crashParams(speeds[i - 1]), b = crashParams(speeds[i]);
+    for (const k of ['gain', 'duration', 'cutoff']) {
+      assert.ok(b[k] >= a[k], `${k} non-decreasing ${speeds[i - 1]} -> ${speeds[i]}`);
+    }
+  }
+  const prang = crashParams(5), impact = crashParams(60);
+  assert.ok(impact.gain >= prang.gain * 2, `60 m/s at least twice the level of 5 m/s: ${prang.gain} vs ${impact.gain}`);
+  assert.ok(impact.duration >= prang.duration * 2, `60 m/s at least twice as long: ${prang.duration} vs ${impact.duration}`);
+  assert.deepEqual(crashParams(100), crashParams(1000), 'capped at 100 m/s');
+  assert.deepEqual(crashParams(0), crashParams(5), 'floor at 5 m/s');
+});
+
+test('crash speed missing, NaN, Infinity or negative is handled safely (missing/NaN = moderate)', () => {
+  const moderate = crashParams(30);
+  assert.deepEqual(crashParams(), moderate);
+  assert.deepEqual(crashParams(undefined), moderate);
+  assert.deepEqual(crashParams(NaN), moderate);
+  assert.deepEqual(crashParams(null), moderate);
+  assert.deepEqual(crashParams('fast'), moderate);
+  assert.deepEqual(crashParams(Infinity), crashParams(100), 'infinite speed is the cap');
+  assert.deepEqual(crashParams(-20), crashParams(0), 'negative is treated as no speed');
+  for (const p of [crashParams(), crashParams(NaN), crashParams(Infinity), crashParams(-1)]) {
+    for (const [k, v] of Object.entries(p)) assert.ok(Number.isFinite(v), `${k}=${v}`);
+  }
 });

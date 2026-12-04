@@ -168,6 +168,17 @@ async function offlineRenders(top) { await top.test('offline renders', async (t)
     assert.ok(p.before > 1e-2 && p.after < 1e-3, JSON.stringify(p));
     assert.ok(p.resumed > 1e-2, `sound returns after unpause: ${JSON.stringify(p)}`);
   });
+
+  await t.test('crash burst: faster impacts are louder and longer (B-0003a)', () => {
+    const c = results.crashSpeed;
+    for (let i = 1; i < c.length; i++) {
+      assert.ok(c[i].level > c[i - 1].level, `level rises ${JSON.stringify(c)}`);
+      assert.ok(c[i].length > c[i - 1].length, `length rises ${JSON.stringify(c)}`);
+    }
+    const at = (v) => c.find((x) => x.speed === v);
+    assert.ok(at(60).level > at(5).level * 2, `60 m/s clearly louder than 5 m/s: ${JSON.stringify(c)}`);
+    assert.ok(at(60).length > at(5).length * 2, `60 m/s clearly longer than 5 m/s: ${JSON.stringify(c)}`);
+  });
 }); }
 
 // Runs inside the page. Everything it needs is imported from the served modules.
@@ -322,15 +333,29 @@ async function renderAll() {
     out.motor = { moving: r6(rms(moving, 0.4, 1)), still: r6(rms(still, 0.4, 1)) };
   }
 
-  // Crash: engine and wind running, crash at 1.0 s.
+  // Crash: engine and wind running at 50 m/s, crash at 1.0 s with that impact speed.
   {
     const st = { tas: 50, engine: { running: true, rpm: 2400, power: 0.8 } };
     const d = await render('crash', SKY, 5, [
       [0, st],
       [1.0, { ...st, crashed: true, engine: { running: false, rpm: 0, power: 0 } }, 'external',
-        (g, when) => g.crash(M.crashParams(), when)],
+        (g, when) => g.crash(M.crashParams(50), when)],
     ]);
     out.crash = { beforePeak: r6(peakOf(d, 0.5, 1.0)), before: r6(rms(d, 0.5, 1.0)), burst: r6(rms(d, 1.0, 1.2)), after: r6(rms(d, 4.0, 5.0)) };
+  }
+
+  // Crash burst alone (silent background) at several impact speeds, crash at 0.2 s.
+  // level = RMS of the first 0.3 s; length = time from impact until the 20 ms envelope last
+  // exceeds -40 dB relative to its loudest window.
+  out.crashSpeed = [];
+  for (const speed of [5, 30, 60, 100]) {
+    const d = await render(`crash alone ${speed} m/s`, SKY, 4, [[0, {}], [0.2, null, 'external', (g, when) => g.crash(M.crashParams(speed), when)]]);
+    const win = 0.02, env = [];
+    for (let t = 0.2; t + win <= 4; t += win) env.push([t, rms(d, t, t + win)]);
+    const loudest = Math.max(...env.map((e) => e[1]));
+    let lastAbove = 0.2;
+    for (const [t, r] of env) if (r > loudest * 0.01) lastAbove = t + win;
+    out.crashSpeed.push({ speed, level: r6(rms(d, 0.2, 0.5)), peak: r6(peakOf(d, 0.2, 4)), length: r6(lastAbove - 0.2) });
   }
 
   // Pause at 1.0 s, unpause at 2.5 s.
@@ -355,7 +380,7 @@ async function renderAll() {
       await render(`stress ${def.id}`, def, 3, [
         [0, loud(def)],
         [1.0, null, 'external', (g, when) => { for (let i = 0; i < 3; i++) g.touchdown(M.touchdownParams(5), when); }],
-        [2.0, null, 'external', (g, when) => g.crash(M.crashParams(), when)],
+        [2.0, null, 'external', (g, when) => g.crash(M.crashParams(100), when)], // the loudest crash
       ]);
     }
   }

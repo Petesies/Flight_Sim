@@ -45,7 +45,7 @@ export function createAudio(def) {
     onEvent(event) {
       if (!graph || !event) return;
       if (event.type === 'touchdown') graph.touchdown(touchdownParams(event.sinkRate), ctx.currentTime);
-      else if (event.type === 'crash') graph.crash(crashParams(), ctx.currentTime);
+      else if (event.type === 'crash') graph.crash(crashParams(event.speed), ctx.currentTime);
     },
 
     /** Fade to silence while paused. */
