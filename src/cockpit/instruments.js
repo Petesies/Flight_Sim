@@ -154,7 +154,6 @@ export function lamp(kit, name, width, height, text, color) {
   const canvas = makeCanvas(256, Math.max(32, Math.round((256 * height) / width)));
   drawLamp(canvas, text, color);
   const mat = new THREE.MeshBasicMaterial({ map: kit.texture(canvas), color: 0x333333 });
-  kit.track(mat);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
   mesh.name = `lamp-${name}`; mesh.position.z = Z_TOP * 0.3;
   let lit = null;
@@ -176,7 +175,6 @@ export function gearLights(kit, spacing, radius) {
     b.cylinder([x, y, 0], [x, y, 0.004], radius, 10, 0xffffff);
   }
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x222222 });
-  kit.track(mat);
   const mesh = new THREE.Mesh(kit.geometry(b), mat);
   mesh.name = 'gear-lights';
   const colors = { green: 0x22ff44, red: 0xff2a1a, off: 0x222222 };
