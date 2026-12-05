@@ -18,6 +18,45 @@ import { Overlays } from './ui/overlays.js';
 import { Menu, TIMES, CLOUDS, WINDS, VIEW_DISTANCES } from './ui/menu.js';
 import { MapView } from './ui/map.js';
 import { createAudio } from './audio/audio.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+// Safety net in front of bloom: one NaN or Inf pixel anywhere would otherwise be blurred across
+// the whole screen (black frame). Replaces non-finite values and caps extreme highlights.
+const BLOOM_THRESHOLD = 2.4;
+
+/**
+ * OutputPass (ACES + sRGB) plus a triangular dither of ±1 LSB after the sRGB transfer, so the
+ * sky's smooth gradients do not band in the 8-bit framebuffer. Display only; no extra pass.
+ */
+function ditheredOutputPass() {
+  const pass = new OutputPass();
+  const fs = pass.material.fragmentShader;
+  const end = fs.lastIndexOf('}');
+  pass.material.fragmentShader = fs.slice(0, end) + `
+      // Aerie: TPDF dither from two interleaved-gradient-noise samples.
+      float aerieA = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+      float aerieB = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + vec2( 37.0, 17.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
+      gl_FragColor.rgb += ( aerieA - aerieB ) / 255.0;
+    ` + fs.slice(end);
+  return pass;
+}
+
+const SanitizeShader = {
+  name: 'SanitizeShader',
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      bvec4 bad = bvec4(isnan(c.r) || isinf(c.r), isnan(c.g) || isinf(c.g), isnan(c.b) || isinf(c.b), isnan(c.a) || isinf(c.a));
+      if (any(bad)) c = vec4(0.0, 0.0, 0.0, 1.0);
+      gl_FragColor = min(c, vec4(64.0));
+    }`,
+};
 
 // Cockpit panel backlighting comes on when the sun is lower than this (degrees), i.e. from dusk.
 const PANEL_LIGHTS_BELOW_DEG = 6;
@@ -30,12 +69,17 @@ class App {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    // ADR-0007: linear HDR scene, ACES tone mapping + sRGB applied once in the output pass.
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // r187: PCFSoft was removed
     container.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 160000);
     this.scene.add(this.camera);
-    this.sky = new Sky(this.scene);
+    this.sky = new Sky(this.scene, this.renderer);
     this.water = new Water(this.scene);
+    this._setupPost();
 
     this.hud = new Hud(container);
     this.hud.root.classList.add('hidden');
@@ -43,7 +87,7 @@ class App {
     this.overlays = new Overlays(container);
     this.map = null;
     this.menu = new Menu(container, (s) => this.startFlight(s), (seed) => this.loadWorld(seed));
-    this.menu.onPreviewChange = (s) => { this.sky.setTime(TIMES[s.time]); this.clouds?.setCover(CLOUDS[s.clouds]); };
+    this.menu.onPreviewChange = (s) => { this.sky.setTime(TIMES[s.time]); this._setCloudCover(CLOUDS[s.clouds]); };
     this.input = new Input(this.renderer.domElement);
     this._bindInput();
 
@@ -60,7 +104,7 @@ class App {
     const s = this.menu.settings;
     this.sky.setTime(TIMES[s.time]);
     this.loadWorld(s.seed);
-    this.clouds.setCover(CLOUDS[s.clouds]);
+    this._setCloudCover(CLOUDS[s.clouds]);
 
     window.addEventListener('resize', () => this._resize());
     window.addEventListener('error', (e) => this.errors.push(String(e.message)));
@@ -73,7 +117,10 @@ class App {
     const seed = seedFrom(seedValue);
     if (this.world && this.world.seed === seed) return;
     this.terrain?.dispose(); this.places?.dispose(); this.pool?.dispose();
-    if (this.clouds) this.scene.remove(this.clouds.mesh);
+    if (this.clouds) {
+      if (this.clouds.dispose) this.clouds.dispose(); // frees GPU resources (B-0004 clouds)
+      else this.scene.remove(this.clouds.mesh);
+    }
     this.world = createWorld(seed);
     this.pool = new WorkerPool(seed);
     const vd = VIEW_DISTANCES[this.menu.settings.viewDistance];
@@ -98,7 +145,7 @@ class App {
     this.loadWorld(settings.seed);
     this.terrain.setViewDistance(VIEW_DISTANCES[settings.viewDistance]);
     this.sky.setTime(TIMES[settings.time]);
-    this.clouds.setCover(CLOUDS[settings.clouds]);
+    this._setCloudCover(CLOUDS[settings.clouds]);
     const wind = WINDS[settings.wind];
     this.places.setWind(wind);
     this.places.setNight(this.sky.isNight);
@@ -119,6 +166,7 @@ class App {
       this.cockpit = mod.createCockpit(def);
       this.model.root.add(this.cockpit.group);
       this.cockpit.setNight?.(this.sky.elevation < PANEL_LIGHTS_BELOW_DEG);
+      this.cockpit.setExposure?.(this.sky.exposure);
     } catch (err) {
       console.warn('Cockpit module unavailable; flying without a cockpit interior.', err);
     }
@@ -193,6 +241,7 @@ class App {
       this.sky.setTime(this.sky.hours + d);
       this.places.setNight(this.sky.isNight);
       this.cockpit?.setNight?.(this.sky.elevation < PANEL_LIGHTS_BELOW_DEG);
+      this.cockpit?.setExposure?.(this.sky.exposure);
       this.toast.show(`Time ${TIME_LABEL(this.sky.hours)}`);
     });
     i.on('flaps', () => {
@@ -205,8 +254,26 @@ class App {
     i.on('engine', (on) => this.toast.show(on ? 'Engine ON' : 'Engine OFF'));
   }
 
+  /** HDR post-processing: scene -> bloom -> tone mapping + sRGB (OutputPass). */
+  _setupPost() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new ShaderPass(SanitizeShader));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.45, 0.5, 6.0);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(ditheredOutputPass());
+  }
+
+  _setCloudCover(cover) {
+    this.clouds?.setCover(cover);
+    this.sky.setCloudCover(cover);
+  }
+
   _resize() {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
   }
@@ -227,10 +294,13 @@ class App {
       const groundY = Math.max(this.world.heightAt(cam.x, cam.z), 0);
       this.terrain.update(cam, groundY);
       this.places.update(cam, dt);
-      this.clouds.update(cam, this.sky);
-      this.sky.update(cam, this.terrain.viewDistance * 0.95);
-      this.water.update(cam, this.sky);
-      this.renderer.render(this.scene, this.camera);
+      this.clouds.update(cam, this.sky, dt);
+      const focus = this.mode === 'menu' || !this.model ? cam : this.interpPos;
+      this.sky.update(cam, this.terrain.viewDistance * 0.95, focus, dt);
+      this.water.update(cam, this.sky, dt);
+      // Bloom threshold is display-referred: scene radiance above ~2.4 after exposure.
+    this.bloom.threshold = BLOOM_THRESHOLD / this.renderer.toneMappingExposure;
+    this.composer.render(dt);
     } catch (err) {
       this.errors.push(String(err && err.stack || err));
       console.error(err);
@@ -289,6 +359,7 @@ class App {
     const gy = Math.max(this.world.heightAt(p1.x, p1.z), 0);
     const n = this.world.normalAt(p1.x, p1.z, 3);
     this.model.updateShadow(this.interpPos, gy, new THREE.Vector3(n[0], gy <= 0 ? 1 : n[1], n[2]).normalize(), state.heading);
+    if (this.sky.sunLight.castShadow) this.model.shadow.visible = false; // real sun shadows take over
 
     const view = this.cameraRig.view;
     const inCockpit = view === 'cockpit';

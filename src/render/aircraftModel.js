@@ -6,12 +6,17 @@
 // and the cockpit interior (src/cockpit) shows instead (ADR-0006). Meshes tagged
 // userData.hideInCockpit are hidden in cockpit view (e.g. the Swift's canopy-rail section).
 import * as THREE from 'three';
-import { loft, wingPanel } from './geometry.js';
+import { loft, wingPanel, smoothNormals } from './geometry.js';
 
 const DEG = Math.PI / 180;
 
+// ADR-0007: physically based materials. Painted skin is a semi-gloss dielectric; reflections
+// come from the sky environment map (scene.environment).
 function mat(color, opts = {}) {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts });
+  const { metal = false, ...rest } = opts;
+  return new THREE.MeshStandardMaterial({
+    color, roughness: metal ? 0.35 : 0.45, metalness: metal ? 0.85 : 0.0, ...rest,
+  });
 }
 
 function cylinderBetween(a, b, r, material, segs = 6) {
@@ -54,15 +59,17 @@ function glassPanel(corners, material) {
 }
 
 function navLights(root, left, right, tail) {
-  const mk = (color, pos, size = 0.09) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(size, 6, 4), new THREE.MeshBasicMaterial({ color, fog: false }));
+  // Emitted radiance for the HDR pipeline: faint by day (exposure ~0.4), a soft bloom at night (~20).
+  const mk = (color, pos, size = 0.09, radiance = 0.25) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(size, 6, 4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(radiance), fog: false }));
     m.position.set(...pos);
     root.add(m);
     return m;
   };
   return {
     red: mk(0xff2020, left), green: mk(0x20ff40, right), white: mk(0xffffff, tail),
-    beacon: mk(0xff3010, [0, 0, 0], 0.11),
+    beacon: mk(0xff3010, [0, 0, 0], 0.11, 0.45),
   };
 }
 
@@ -74,8 +81,8 @@ function buildSkylark(def) {
   const root = new THREE.Group();
   root.name = `aircraft ${def.id}`;
   const C = def.model.colors;
-  const body = mat(C.body), trim = mat(C.trim), dark = mat(0x2b2b2b), metal = mat(0x9a9a9a);
-  const glass = mat(C.glass, { transparent: true, opacity: 0.75 });
+  const body = mat(C.body), trim = mat(C.trim), dark = mat(0x2b2b2b), metal = mat(0x9a9a9a, { metal: true });
+  const glass = mat(C.glass, { transparent: true, opacity: 0.55, roughness: 0.05, envMapIntensity: 1.6 });
   const surf = mat(C.body, { side: THREE.DoubleSide });
 
   const fus = new THREE.Mesh(loft([
@@ -177,9 +184,9 @@ function buildSwift(def) {
   const root = new THREE.Group();
   root.name = `aircraft ${def.id}`;
   const C = def.model.colors;
-  const body = mat(C.body), trim = mat(C.trim), dark = mat(0x2a2a2a), metal = mat(0x8c8c8c);
+  const body = mat(C.body), trim = mat(C.trim), dark = mat(0x2a2a2a), metal = mat(0x8c8c8c, { metal: true });
   const surf = mat(C.body, { side: THREE.DoubleSide });
-  const glass = mat(C.glass, { transparent: true, opacity: 0.55 });
+  const glass = mat(C.glass, { transparent: true, opacity: 0.45, roughness: 0.05, envMapIntensity: 1.6 });
 
   const nose = new THREE.Mesh(loft([
     { z: -6.05, w: 0.08, h: 0.08, y: -0.1 },
@@ -249,7 +256,8 @@ function buildSwift(def) {
   const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.5, 12, 1, true).rotateX(Math.PI / 2), dark);
   nozzle.position.set(0, 0.1, 5.8);
   root.add(nozzle);
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0, fog: false });
+  // Exhaust glow radiance: invisible in daylight, a dull orange at night (HDR, auto-exposure).
+  const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a30).multiplyScalar(0.12), transparent: true, opacity: 0, fog: false });
   const glow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), glowMat);
   glow.position.set(0, 0.1, 5.98);
   root.add(glow);
@@ -280,6 +288,19 @@ function buildSwift(def) {
 }
 
 function finish(root, def, parts) {
+  // Smooth the curved skin while keeping hard edges (wing edges, fins, fuselage corners), and let
+  // every opaque part cast and receive sun shadows.
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.geometry.attributes.position.count > 12 && !o.userData.keepFlat) {
+      const smooth = smoothNormals(o.geometry, THREE.MathUtils.degToRad(38));
+      o.geometry.dispose();
+      o.geometry = smooth;
+    }
+    const transparent = o.material.transparent;
+    o.castShadow = !transparent;
+    o.receiveShadow = !transparent;
+  });
   const blob = new THREE.Mesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
   blob.name = 'shadow';

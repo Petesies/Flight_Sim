@@ -2,7 +2,8 @@
 // Tiles store vertices relative to their own centre, so float32 precision is never an issue:
 // three.js composes object and camera transforms in double precision on the CPU.
 import * as THREE from 'three';
-import { mergeColored } from './geometry.js';
+import { mergeColored, smoothNormals } from './geometry.js';
+import { createTerrainMaterial } from './terrainMaterial.js';
 
 const ROOT = 32768;        // root tile size (m)
 const MIN_SIZE = 512;      // finest tile size (m) -> 16 m grid spacing
@@ -19,8 +20,10 @@ export class Terrain {
     this.group = new THREE.Group();
     this.group.name = 'terrain';
     scene.add(this.group);
-    this.material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    this.treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const tm = createTerrainMaterial();
+    this.material = tm.material;
+    this.detailMap = tm.detailMap;
+    this.treeMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     this.treeGeoms = makeTreeGeometries();
     this.frame = 0;
     this.desired = [];
@@ -76,9 +79,16 @@ export class Terrain {
     if (t.state === 'disposed') return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(data.colors, 3, true));
+    geo.setAttribute('weights', new THREE.BufferAttribute(data.weights, 4, true));
+    geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, this.material);
+    mesh.receiveShadow = true;
+    // Terrain does not cast: the sun's shadow area is only ±140 m, and coarse terrain triangles a
+    // few cm above a (polygon-offset) runway would otherwise shadow it. Trees and buildings cast.
+    mesh.castShadow = false;
     mesh.position.set(t.i * t.size + t.size / 2, 0, t.j * t.size + t.size / 2);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
@@ -109,6 +119,8 @@ export class Terrain {
         im.instanceMatrix.needsUpdate = true;
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
         im.computeBoundingSphere();
+        im.castShadow = true;
+        im.receiveShadow = true;
         mesh.add(im);
         im.updateMatrix();
       }
@@ -214,24 +226,36 @@ export class Terrain {
     for (const t of [...this.tiles.values()]) { t.cancel?.(); this._disposeTile(t); }
     this.scene.remove(this.group);
     this.material.dispose();
+    this.detailMap.dispose();
     this.treeMaterial.dispose();
   }
 }
 
 function makeTreeGeometries() {
   const trunk = (h, r) => {
-    const g = new THREE.CylinderGeometry(r * 0.7, r, h, 4, 1, true);
+    const g = new THREE.CylinderGeometry(r * 0.65, r, h, 6, 1, true);
     g.translate(0, h / 2, 0);
     return g;
   };
+  // Conifer: three drooping tiers.
+  const tier = (r, h, y) => new THREE.ConeGeometry(r, h, 9, 1, true).translate(0, y, 0);
   const conifer = mergeColored([
-    [trunk(2.2, 0.45), 0x5b4027],
-    [new THREE.ConeGeometry(3.4, 7, 6, 1, true).translate(0, 5.2, 0), 0x2f5d2c],
-    [new THREE.ConeGeometry(2.5, 5, 6, 1, true).translate(0, 8.4, 0), 0x34692f],
+    [trunk(2.4, 0.4), 0x4a3422],
+    [tier(3.3, 5.2, 4.4), 0x1f3d1d],
+    [tier(2.6, 4.6, 6.6), 0x234520],
+    [tier(1.8, 3.8, 8.8), 0x274b23],
   ]);
+  // Broadleaf: a lumpy crown of three overlapping blobs.
+  const blob = (r, x, y, z) => new THREE.IcosahedronGeometry(r, 1).scale(1, 0.85, 1).translate(x, y, z);
   const broad = mergeColored([
-    [trunk(3, 0.5), 0x6a4a2e],
-    [new THREE.IcosahedronGeometry(3.6, 0).scale(1, 0.85, 1).translate(0, 5.6, 0), 0x4b7a32],
+    [trunk(3.2, 0.45), 0x5a3f28],
+    [blob(3.0, 0, 5.6, 0), 0x3b5f25],
+    [blob(2.2, 1.4, 6.6, 0.6), 0x41682a],
+    [blob(2.1, -1.2, 6.3, -0.8), 0x365a22],
   ]);
-  return [conifer, broad];
+  return [conifer, broad].map((g) => {
+    const s = smoothNormals(g, THREE.MathUtils.degToRad(70));
+    g.dispose();
+    return s;
+  });
 }

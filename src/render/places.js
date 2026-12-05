@@ -15,7 +15,7 @@ function runwayTexture(ap) {
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
-  g.fillStyle = '#3c3d40'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#56575a'; g.fillRect(0, 0, W, H); // weathered asphalt, albedo ~0.1
   // subtle patching
   for (let k = 0; k < 60; k++) {
     g.fillStyle = `rgba(${k % 2 ? 20 : 80},${k % 2 ? 20 : 80},${k % 2 ? 22 : 84},0.12)`;
@@ -59,7 +59,7 @@ function runwayTexture(ap) {
 }
 
 function box(w, h, d, color, x, y, z, ry = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color, flatShading: true }));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ roughness: 0.85,  color, flatShading: true }));
   m.position.set(x, y + h / 2, z);
   m.rotation.y = ry;
   return m;
@@ -86,11 +86,11 @@ export class Places {
     roof.setAttribute('position', new THREE.Float32BufferAttribute(idx.flatMap((i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]), 3));
     roof.computeVertexNormals();
     this.roofGeo = roof;
-    this.buildingMat = new THREE.MeshLambertMaterial({ flatShading: true });
-    this.roofMat = new THREE.MeshLambertMaterial({ flatShading: true });
-    this.lightMat = new THREE.PointsMaterial({ color: 0xffd890, size: 2.2, sizeAttenuation: false, fog: true, transparent: true });
-    this.rwyLightMat = new THREE.PointsMaterial({ color: 0xffffff, size: 3, sizeAttenuation: false, fog: false });
-    this.rwyEndMat = new THREE.PointsMaterial({ color: 0x40ff60, size: 3.5, sizeAttenuation: false, fog: false });
+    this.buildingMat = new THREE.MeshStandardMaterial({ roughness: 0.85,  flatShading: true });
+    this.roofMat = new THREE.MeshStandardMaterial({ roughness: 0.85,  flatShading: true });
+    this.lightMat = new THREE.PointsMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(0.2), size: 2.2, sizeAttenuation: false, fog: true, transparent: true });
+    this.rwyLightMat = new THREE.PointsMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(0.2), size: 3, sizeAttenuation: false, fog: false });
+    this.rwyEndMat = new THREE.PointsMaterial({ color: new THREE.Color(0x40ff60).multiplyScalar(0.25), size: 3.5, sizeAttenuation: false, fog: false });
   }
 
   setNight(on) {
@@ -134,14 +134,14 @@ export class Places {
     g.position.set(ap.x, ap.elevation, ap.z);
     // Local frame: -z along runway heading.
     g.rotation.y = -THREE.MathUtils.degToRad(ap.heading);
-    const rwyMat = new THREE.MeshLambertMaterial({ map: runwayTexture(ap), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const rwyMat = new THREE.MeshStandardMaterial({ roughness: 0.85,  map: runwayTexture(ap), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const rwy = new THREE.Mesh(new THREE.PlaneGeometry(ap.width, ap.length).rotateX(-Math.PI / 2), rwyMat);
     rwy.position.y = 0.08; // canvas bottom (runway end 0, its number) lands at local +z, the start
     g.add(rwy);
     const rand = rngFor(ap.cell[0], ap.cell[1], this.world.seed, 40);
     // Taxiway and apron on the right side (+x local).
     const side = ap.width / 2;
-    const concrete = new THREE.MeshLambertMaterial({ color: 0x6d6e70, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const concrete = new THREE.MeshStandardMaterial({ roughness: 0.85,  color: 0x6d6e70, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const taxi = new THREE.Mesh(new THREE.PlaneGeometry(18, ap.length * 0.8).rotateX(-Math.PI / 2), concrete);
     taxi.position.set(side + 70, 0.06, 0);
     g.add(taxi);
@@ -161,7 +161,7 @@ export class Places {
       const hz = -apronL / 2 + 30 + k * 55;
       g.add(box(36, 11, 40, k % 2 ? 0x9aa3ab : 0xb5a58c, ax + apronW + 22, 0, hz));
       const roof = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 40, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2),
-        new THREE.MeshLambertMaterial({ color: 0x7b858c, flatShading: true }));
+        new THREE.MeshStandardMaterial({ roughness: 0.85,  color: 0x7b858c, flatShading: true }));
       roof.scale.set(0.9, 0.35, 1);
       roof.position.set(ax + apronW + 22, 11, hz);
       g.add(roof);
@@ -175,7 +175,7 @@ export class Places {
     const pole = box(0.3, 6, 0.3, 0xdddddd, -side - 40, 0, ap.length * 0.4);
     g.add(pole);
     const sock = new THREE.Mesh(new THREE.ConeGeometry(0.8, 4, 8, 1, true).rotateZ(-Math.PI / 2).translate(2, 0, 0),
-      new THREE.MeshLambertMaterial({ color: 0xff6a00, side: THREE.DoubleSide }));
+      new THREE.MeshStandardMaterial({ roughness: 0.85,  color: 0xff6a00, side: THREE.DoubleSide }));
     sock.position.set(-side - 40, 6, ap.length * 0.4);
     g.add(sock);
     // Parked aircraft silhouettes on the apron (simple shapes).
@@ -201,6 +201,11 @@ export class Places {
     lights.visible = this.night;
     g.add(lights);
     g.traverse((o) => { if (o.isMesh) { o.matrixAutoUpdate = true; } });
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true;
+      o.castShadow = !(o.geometry.type === 'PlaneGeometry');
+    });
     this.group.add(g);
     return { ap, group: g, sock, lights };
   }
@@ -224,6 +229,7 @@ export class Places {
     if (!n) return g;
     const walls = new THREE.InstancedMesh(this.buildingGeo, this.buildingMat, n);
     const roofs = new THREE.InstancedMesh(this.roofGeo, this.roofMat, n);
+    for (const m of [walls, roofs]) { m.castShadow = true; m.receiveShadow = true; }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
     const up = new THREE.Vector3(0, 1, 0);
     let nr = 0;

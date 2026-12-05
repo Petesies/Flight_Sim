@@ -1,5 +1,21 @@
 // Geometry helpers for low-poly, vertex-coloured models.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/**
+ * Smooth normals below `creaseAngle`, hard edges above it (three's toCreasedNormals), with
+ * NaN-safe output. Zero-area triangles (cone and cylinder apexes) otherwise yield NaN normals,
+ * NaN lighting, and in the HDR pipeline the bloom blur spreads that NaN over the whole screen.
+ */
+export function smoothNormals(geometry, creaseAngle) {
+  const out = toCreasedNormals(geometry, creaseAngle);
+  const n = out.getAttribute('normal').array;
+  for (let k = 0; k < n.length; k += 3) {
+    const len = Math.hypot(n[k], n[k + 1], n[k + 2]);
+    if (!(len > 1e-6)) { n[k] = 0; n[k + 1] = 1; n[k + 2] = 0; }
+  }
+  return out;
+}
 
 /**
  * Merge [geometry, hexColor] pairs into one non-indexed geometry with a colour attribute.
